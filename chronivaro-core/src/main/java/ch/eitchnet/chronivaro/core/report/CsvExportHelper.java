@@ -77,57 +77,66 @@ public class CsvExportHelper {
 		for (DaySummary day : summary.daySummaries()) {
 			if (day == null)
 				continue;
-			appendCsvRow(sb,
-					day.date() != null ? day.date().format(DATE_FORMATTER) : "",
-					formatMonthDayStatus(day, employee),
-					formatDuration(day.targetMinutes()),
-					formatDuration(day.actualMinutes()),
-					formatDuration(day.getBreakMinutes()),
-					formatDuration(day.getBalance()));
+
+			boolean firstEntry = true;
+			if (day.workEntries() != null) {
+				for (WorkEntryRange entry : day.workEntries()) {
+					if (entry == null)
+						continue;
+					appendMonthReportRow(sb, day, formatMonthDayStatus(day, employee, entry), firstEntry);
+					firstEntry = false;
+				}
+			}
+			if (firstEntry)
+				appendMonthReportRow(sb, day, formatMonthDayStatus(day), true);
 		}
 
 		return sb.toString();
 	}
 
-	private static String formatMonthDayStatus(DaySummary day, Resource employee) {
+	private static void appendMonthReportRow(StringBuilder sb, DaySummary day, String status, boolean includeDailyTotals) {
+		appendCsvRow(sb,
+				day.date() != null ? day.date().format(DATE_FORMATTER) : "",
+				status,
+				includeDailyTotals ? formatDuration(day.targetMinutes()) : "",
+				includeDailyTotals ? formatDuration(day.actualMinutes()) : "",
+				includeDailyTotals ? formatDuration(day.getBreakMinutes()) : "",
+				includeDailyTotals ? formatDuration(day.getBalance()) : "");
+	}
+
+	private static String formatMonthDayStatus(DaySummary day) {
 		ReportDayStatus reportStatus = day.reportStatus();
 		if (reportStatus == null && day.date() != null)
 			reportStatus = ReportDayStatus.classify(day.date(), LocalDate.now(), day.targetMinutes(),
 					day.actualMinutes(), day.holidayMinutes(), day.getApprovedAbsenceMinutes());
-		String status = reportStatus != null ? reportStatus.name() : (day.stateLabel() != null ? day.stateLabel() : "");
-		if (day.workEntries() == null || day.workEntries().isEmpty())
-			return status;
+		return reportStatus != null ? reportStatus.name() : (day.stateLabel() != null ? day.stateLabel() : "");
+}
 
+	private static String formatMonthDayStatus(DaySummary day, Resource employee, WorkEntryRange entry) {
+		String status = formatMonthDayStatus(day);
 		StringBuilder formatted = new StringBuilder(status);
-		boolean hasStatus = !status.isEmpty();
-		boolean firstEntry = true;
+		if (!status.isEmpty())
+			formatted.append(": ");
 		String employeeId = employee != null ? employee.getId() : null;
 		String employeeName = employee != null ? employee.getName() : null;
-		for (WorkEntryRange entry : day.workEntries()) {
-			if (entry == null)
-				continue;
-			if (hasStatus || !firstEntry)
-				formatted.append(firstEntry ? ": " : "; ");
-			firstEntry = false;
-			formatted.append(entry.start()).append("-").append(entry.end())
-					.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
-			WorkingLocation location = entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
-			if (location != null)
-				formatted.append(" - ").append(location.name());
+		formatted.append(entry.start()).append("-").append(entry.end())
+				.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
+		WorkingLocation location = entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
+		if (location != null)
+			formatted.append(" - ").append(location.name());
 
-			List<String> details = new ArrayList<>();
-			if (entry.source() != null && !entry.source().isBlank())
-				details.add(entry.source());
-			if (entry.modified())
-				details.add("Modified");
-			if (entry.isOnCall())
-				details.add("On-call");
-			if (entry.createdBy() != null && !entry.createdBy().isBlank()
-					&& !entry.createdBy().equals(employeeId) && !entry.createdBy().equals(employeeName))
-				details.add("Created by: " + entry.createdBy());
-			if (!details.isEmpty())
-				formatted.append(" [").append(String.join(", ", details)).append("]");
-		}
+		List<String> details = new ArrayList<>();
+		if (entry.source() != null && !entry.source().isBlank())
+			details.add(entry.source());
+		if (entry.modified())
+			details.add("Modified");
+		if (entry.isOnCall())
+			details.add("On-call");
+		if (entry.createdBy() != null && !entry.createdBy().isBlank()
+				&& !entry.createdBy().equals(employeeId) && !entry.createdBy().equals(employeeName))
+			details.add("Created by: " + entry.createdBy());
+		if (!details.isEmpty())
+			formatted.append(" [").append(String.join(", ", details)).append("]");
 		return formatted.toString();
 	}
 

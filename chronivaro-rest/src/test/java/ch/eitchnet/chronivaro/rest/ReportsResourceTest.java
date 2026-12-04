@@ -338,8 +338,12 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			assertFalse(csvStr.contains("TotalBreakMinutes"));
 			assertFalse(csvStr.contains("WorkEntryId"));
 			String[] rows = csvStr.substring(1).strip().split("\\R");
-			assertEquals(32, rows.length);
-			assertTrue(java.util.Arrays.stream(rows).skip(1).anyMatch(row -> row.startsWith("2026-08-03,")));
+			assertEquals(33, rows.length);
+			java.util.List<String> workDayRows = java.util.Arrays.stream(rows).skip(1)
+					.filter(row -> row.startsWith("2026-08-03,")).toList();
+			assertEquals(2, workDayRows.size());
+			assertTrue(workDayRows.stream().anyMatch(row -> row.contains("08:00-12:00")));
+			assertTrue(workDayRows.stream().anyMatch(row -> row.contains("13:00-18:00")));
 			assertFalse(csvStr.contains("we-report-"));
 		}
 	}

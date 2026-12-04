@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,42 +65,54 @@ public class CsvExportHelperTest {
 	}
 
 	@Test
-	public void shouldExportMonthReportWithOnlyUiColumnsAndOneRowPerDay() {
+	public void shouldExportMonthReportWithOneRowPerWorkEntryAndDailyTotalsOnce() {
 		DaySummary workedDay = day(LocalDate.of(2026, 3, 2), 480, 390,
-				List.of(
+				Arrays.asList(
 						new WorkEntryRange("entry-1", "09:00", "12:00", 180, "MANUAL, CORRECTED", "supervisor,one", true, true,
 								WorkingLocation.OFFICE),
+					null,
 						new WorkEntryRange("entry-2", "12:30", "16:00", 210, "TIMER", null, false, false,
-								WorkingLocation.REMOTE)),
+								WorkingLocation.REMOTE),
+						new WorkEntryRange("entry-3", "16:15", "17:15", 60, "MANUAL", null, false, false, null)),
 				List.of(new BreakRange("12:00", "12:30", 30)), null);
 		DaySummary noWorkDay = new DaySummary(LocalDate.of(2026, 3, 3), DayState.NOT_WORKING, "Weekend", 0, 0,
-				0, 0, true, null, List.of(), List.of(), null, 0, ReportDayStatus.NO_WORK_REQUIRED);
+				0, 0, true, null, Arrays.asList((WorkEntryRange) null), List.of(), null, 0, ReportDayStatus.NO_WORK_REQUIRED);
 		MonthSummary summary = new MonthSummary("emp-1", YearMonth.of(2026, 3), 960, 390,
 				300, 30, 60, 120, 330, 45, 15, 180,
 				480, 180, 60, 150, -90, -30, List.of(workedDay, noWorkDay));
 		Resource employee = new Resource("emp-1", "Ada Employee", TYPE_EMPLOYEE);
 
 		List<List<String>> rows = parseCsv(CsvExportHelper.exportMonthReportToCsv(summary, "APPROVED", employee));
-		assertEquals(3, rows.size());
+		assertEquals(5, rows.size());
 		assertEquals(List.of("Date", "Status", "Target", "Actual", "BreakTime", "Balance"), rows.getFirst());
 		Map<String, Integer> columns = columns(rows.getFirst());
 		assertRectangular(rows, columns.size());
 		assertEquals("2026-03-02", value(rows.get(1), columns, "Date"));
 		assertEquals("WORKED", value(rows.get(1), columns, "Status").split(":", 2)[0]);
 		assertTrue(value(rows.get(1), columns, "Status").contains("09:00-12:00 (03:00) - OFFICE"));
+		assertFalse(value(rows.get(1), columns, "Status").contains("12:30-16:00"));
 		assertTrue(value(rows.get(1), columns, "Status").contains("MANUAL, CORRECTED"));
 		assertTrue(value(rows.get(1), columns, "Status").contains("Modified"));
 		assertTrue(value(rows.get(1), columns, "Status").contains("On-call"));
 		assertTrue(value(rows.get(1), columns, "Status").contains("Created by: supervisor,one"));
-		assertTrue(value(rows.get(1), columns, "Status").contains("12:30-16:00 (03:30) - REMOTE [TIMER]"));
 		assertEquals("08:00", value(rows.get(1), columns, "Target"));
 		assertEquals("06:30", value(rows.get(1), columns, "Actual"));
 		assertEquals("00:30", value(rows.get(1), columns, "BreakTime"));
 		assertEquals("-01:15", value(rows.get(1), columns, "Balance"));
-		assertEquals("2026-03-03", value(rows.get(2), columns, "Date"));
-		assertTrue(value(rows.get(2), columns, "Status").startsWith("NO_WORK_REQUIRED"));
-		assertEquals("00:00", value(rows.get(2), columns, "BreakTime"));
-		assertEquals("00:00", value(rows.get(2), columns, "Balance"));
+		assertEquals("2026-03-02", value(rows.get(2), columns, "Date"));
+		assertTrue(value(rows.get(2), columns, "Status").contains("12:30-16:00 (03:30) - REMOTE [TIMER]"));
+		assertEquals("WORKED", value(rows.get(2), columns, "Status").split(":", 2)[0]);
+		assertEquals("", value(rows.get(2), columns, "Target"));
+		assertEquals("", value(rows.get(2), columns, "Actual"));
+		assertEquals("", value(rows.get(2), columns, "BreakTime"));
+		assertEquals("", value(rows.get(2), columns, "Balance"));
+		assertEquals("2026-03-02", value(rows.get(3), columns, "Date"));
+		assertTrue(value(rows.get(3), columns, "Status").contains("16:15-17:15 (01:00) - OFFICE [MANUAL]"));
+		assertEquals("", value(rows.get(3), columns, "Target"));
+		assertEquals("2026-03-03", value(rows.get(4), columns, "Date"));
+		assertTrue(value(rows.get(4), columns, "Status").startsWith("NO_WORK_REQUIRED"));
+		assertEquals("00:00", value(rows.get(4), columns, "BreakTime"));
+		assertEquals("00:00", value(rows.get(4), columns, "Balance"));
 	}
 
 	@Test

@@ -94,8 +94,8 @@ administrators.
   breakdown is available to supervisors when inspecting submitted periods.
 - 📊 **Reporting & RFC 4180 CSV Export**: Personal summaries, monthly balance histories, vacation account journals, team
   performance overviews, and filtered absence reports with UTF-8 BOM encoding for Excel. Day and month report CSVs use
-  one row per work interval, repeating day and period totals as needed; days without intervals still get a row, and break
-  details are preserved as a JSON array.
+  one row per work interval, with the six UI columns in the month report; daily totals appear only on the first interval
+  row, while days without intervals still get a row. Day-report break details are preserved as a JSON array.
 - 👥 **Tenant Administration & Self-Service**: Comprehensive master data management for employees, employment schedules,
   teams, locations, holiday calendars (including extensible CSV holiday import for formats like "fcal.ch DE"), absence
   types, global tenant parameters, and user self-service password management.
