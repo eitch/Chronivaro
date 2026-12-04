@@ -57,13 +57,21 @@ public class WebWorkEntryModificationUiTest extends AbstractChronivaroRestfulTes
 		assertTrue("WorkEntryApi must contain deleteWorkEntry", workEntryApiContent.contains("deleteWorkEntry"));
 		assertTrue("WorkEntryApi must contain deleteMyWorkEntry", workEntryApiContent.contains("deleteMyWorkEntry"));
 
-		// Verify ApprovalsView contains badges for work entries
+		// Verify ApprovalsView uses the shared work-entry renderer
 		File approvalsViewJs = new File(webDir, "js/pages/ApprovalsView.js");
 		assertTrue("ApprovalsView.js must exist", approvalsViewJs.exists());
 		String approvalsContent = Files.readString(approvalsViewJs.toPath());
-		assertTrue("ApprovalsView must render manual badge for work entries", approvalsContent.contains("times.manualBadge"));
-		assertTrue("ApprovalsView must render modified badge for work entries", approvalsContent.contains("times.modifiedBadge"));
-		assertTrue("ApprovalsView must render creator info", approvalsContent.contains("times.createdBy"));
+		assertTrue("ApprovalsView must import the shared renderer", approvalsContent.contains("import renderReportWorkEntries from '../utils/ReportWorkEntries.js'"));
+		assertTrue("ApprovalsView must render work entries with period context",
+				approvalsContent.contains("renderReportWorkEntries(day.workEntries, day.workingLocation, period)"));
+
+		File reportWorkEntriesJs = new File(webDir, "js/utils/ReportWorkEntries.js");
+		assertTrue("ReportWorkEntries.js must exist", reportWorkEntriesJs.exists());
+		String reportWorkEntriesContent = Files.readString(reportWorkEntriesJs.toPath());
+		assertTrue("Work-entry renderer must render manual badge", reportWorkEntriesContent.contains("badge('badge-manual', I18n.t('times.manualBadge'))"));
+		assertTrue("Work-entry renderer must render modified badge", reportWorkEntriesContent.contains("badge('badge-modified', I18n.t('times.modifiedBadge'))"));
+		assertTrue("Work-entry renderer must render creator info", reportWorkEntriesContent.contains("report-work-entry-creator")
+				&& reportWorkEntriesContent.contains("I18n.t('times.createdBy', { user: entry.createdBy })"));
 
 		// Verify ReportsView contains badges and creator column
 		File reportsViewJs = new File(webDir, "js/pages/ReportsView.js");

@@ -21,8 +21,10 @@ public class ReportDayStatusTest {
 				ReportDayStatus.classify(yesterday, today, 480, 0, 0, 240));
 		assertEquals(ReportDayStatus.MISSING, ReportDayStatus.classify(yesterday, today, 480, 0, 0, 0));
 		assertEquals(ReportDayStatus.MISSING, ReportDayStatus.classify(yesterday, today, 480, 0, 240, 0));
-		LocalDate scheduledWeekend = LocalDate.of(2026, 8, 8);
-		assertEquals(ReportDayStatus.MISSING, ReportDayStatus.classify(scheduledWeekend, today, 480, 0, 0, 0));
+		LocalDate pastScheduledWeekend = LocalDate.of(2026, 8, 1);
+		LocalDate futureScheduledWeekend = LocalDate.of(2026, 8, 8);
+		assertEquals(ReportDayStatus.MISSING, ReportDayStatus.classify(pastScheduledWeekend, today, 480, 0, 0, 0));
+		assertEquals(ReportDayStatus.PENDING, ReportDayStatus.classify(futureScheduledWeekend, today, 480, 0, 0, 0));
 		assertEquals(ReportDayStatus.PENDING, ReportDayStatus.classify(today, today, 480, 0, 0, 0));
 		assertEquals(ReportDayStatus.PENDING, ReportDayStatus.classify(today.plusDays(1), today, 480, 0, 0, 0));
 		assertEquals(ReportDayStatus.NO_WORK_REQUIRED, ReportDayStatus.classify(yesterday, today, 0, 0, 0, 0));

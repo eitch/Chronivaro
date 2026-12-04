@@ -396,7 +396,7 @@ public class WebReportsUiTest extends AbstractChronivaroRestfulTest {
 			assertEquals(200, csvResp.getStatus());
 			String csvStr = csvResp.readEntity(String.class);
 			assertTrue("CSV must start with UTF-8 BOM", csvStr.startsWith(CsvExportHelper.UTF8_BOM));
-			assertTrue(csvStr.contains("Date,EmployeeId,EmployeeName,TargetMinutes,ActualMinutes"));
+			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM + "EmployeeId,EmployeeName,Date,DayOfWeek,TargetMinutes,ActualMinutes"));
 			assertTrue(csvStr.contains("employee_emp"));
 			assertTrue(csvStr.contains("work-entry-1"));
 		}
