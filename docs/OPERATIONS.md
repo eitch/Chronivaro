@@ -65,17 +65,18 @@ Chronivaro is distributed as a lightweight, non-root Docker container image (`re
 To build and tag the Docker image locally:
 
 ```bash
-# Build the project JAR first
-mvn clean package -DskipTests
-
-# Build the local docker image
+# The application is packaged automatically; tests are skipped by default
 ./build-docker-image.sh
+
+# Run tests during the application build
+./build-docker-image.sh -t
 ```
 
-To build and push the image to the remote registry (`repo.strolch.li`):
+To build and push the image to the remote registry (`repo.strolch.li`), optionally running tests with `-t`:
 
 ```bash
 ./build-and-push-docker.sh
+./build-and-push-docker.sh -t
 ```
 
 Or manually using custom options:
@@ -87,6 +88,7 @@ Or manually using custom options:
 - `-p`: Push to Docker image registry
 - `-c`: Clean up local tags after successful push
 - `-r <registry>`: Target registry host (default: `repo.strolch.li`)
+- `-t`: Run tests during the automatic Maven package build (tests are skipped by default)
 
 The Maven project version must be numeric `MAJOR.MINOR.PATCH`, optionally followed by `-SNAPSHOT`. Every push includes
 three version tags: major, minor, and full patch version. For example, `1.2.3` is pushed as `1`, `1.2`, and `1.2.3`;

@@ -12,6 +12,7 @@ TARGET_LIB_PATH="${APP_PATH}/target/lib"
 REGISTRY="repo.strolch.li"
 PUSH_TO_REGISTRY=false
 CLEAN_AFTER_PUSH=false
+RUN_TESTS=false
 
 declare SCRIPT_DIR
 SCRIPT_DIR="$(
@@ -54,16 +55,18 @@ function usage {
   echo "   -p   push to registry"
   echo "   -c   clean local images after pushing"
   echo "   -r   registry to push to"
+  echo "   -t   run tests during the application build"
   exit 1
 }
 
 ############################################################
 # Process the input options                                #
 ############################################################
-optstring=":hpcr:"
+optstring=":htpcr:"
 while getopts ${optstring} arg; do
   case ${arg} in
   h) usage ;;
+  t) RUN_TESTS=true ;;
   p) PUSH_TO_REGISTRY=true ;;
   c) CLEAN_AFTER_PUSH=true ;;
   r) REGISTRY="${OPTARG}" ;;
@@ -121,9 +124,22 @@ CURRENT_BRANCH="$(git branch --show-current 2>/dev/null || true)"
 
 info "Building ${APP_TAG} docker image with tag: ${DOCKER_TAG}, using registry ${REGISTRY}"
 
-if ! [[ -f "${TARGET_PATH}" ]] || ! [[ -d "${TARGET_LIB_PATH}" ]]; then
-  err "Couldn't find ${TARGET_PATH} or ${TARGET_LIB_PATH}"
-  fail "First build project before creating docker image!"
+MAVEN_ARGS=(clean package)
+if [[ "${RUN_TESTS}" == "false" ]]; then
+  MAVEN_ARGS+=(-DskipTests)
+fi
+info "Building application..."
+mvn "${MAVEN_ARGS[@]}" || fail "Could not build application"
+
+MISSING_OUTPUTS=()
+if ! [[ -f "${TARGET_PATH}" ]]; then
+  MISSING_OUTPUTS+=("${TARGET_PATH}")
+fi
+if ! [[ -d "${TARGET_LIB_PATH}" ]]; then
+  MISSING_OUTPUTS+=("${TARGET_LIB_PATH}")
+fi
+if ((${#MISSING_OUTPUTS[@]})); then
+  fail "Maven build did not produce required Docker inputs: ${MISSING_OUTPUTS[*]}"
 fi
 
 info "Building image..."

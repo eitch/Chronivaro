@@ -93,7 +93,9 @@ administrators.
   and holidays are greyed out, work intervals include each workplace, and daily/monthly break totals are shown. The same
   breakdown is available to supervisors when inspecting submitted periods.
 - 📊 **Reporting & RFC 4180 CSV Export**: Personal summaries, monthly balance histories, vacation account journals, team
-  performance overviews, and filtered absence reports with UTF-8 BOM encoding for Excel.
+  performance overviews, and filtered absence reports with UTF-8 BOM encoding for Excel. Day and month report CSVs use
+  one row per work interval, repeating day and period totals as needed; days without intervals still get a row, and break
+  details are preserved as a JSON array.
 - 👥 **Tenant Administration & Self-Service**: Comprehensive master data management for employees, employment schedules,
   teams, locations, holiday calendars (including extensible CSV holiday import for formats like "fcal.ch DE"), absence
   types, global tenant parameters, and user self-service password management.
@@ -204,16 +206,19 @@ The application will be accessible at `http://localhost:8080`.
 
 ### Building & Pushing Docker Images
 
-Build and tag the local Docker image:
+Build and tag the local Docker image. The script packages the application first and skips tests by default; pass `-t` to
+run the tests as part of the build:
 
 ```bash
 ./build-docker-image.sh
+./build-docker-image.sh -t
 ```
 
-Build, tag, and push to the remote registry (`repo.strolch.li`):
+Build, tag, and push to the remote registry (`repo.strolch.li`), with tests skipped by default or enabled with `-t`:
 
 ```bash
 ./build-and-push-docker.sh
+./build-and-push-docker.sh -t
 ```
 
 Docker image tags are derived from the Maven project version, which must use `MAJOR.MINOR.PATCH` with an optional

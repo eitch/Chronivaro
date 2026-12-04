@@ -14,13 +14,20 @@ FAILURES=0
 function new_fixture() {
   local name="$1"
   local version="$2"
+  local include_outputs="${3:-true}"
 
   FIXTURE="${TEMP_DIR}/${name}"
-  mkdir -p "${FIXTURE}/bin" "${FIXTURE}/chronivaro-app/target/lib"
+  mkdir -p "${FIXTURE}/bin" "${FIXTURE}/chronivaro-app/target"
   cp "${PROJECT_ROOT}/build-docker-image.sh" "${FIXTURE}/build-docker-image.sh"
-  touch "${FIXTURE}/Dockerfile" "${FIXTURE}/chronivaro-app/target/chronivaro.jar"
+  cp "${PROJECT_ROOT}/build-and-push-docker.sh" "${FIXTURE}/build-and-push-docker.sh"
+  touch "${FIXTURE}/Dockerfile"
+  if [[ "${include_outputs}" == "true" ]]; then
+    mkdir -p "${FIXTURE}/chronivaro-app/target/lib"
+    touch "${FIXTURE}/chronivaro-app/target/chronivaro.jar"
+  fi
   printf '<project><version>%s</version></project>\n' "${version}" > "${FIXTURE}/pom.xml"
   : > "${FIXTURE}/docker.log"
+  : > "${FIXTURE}/maven.log"
 
   cat > "${FIXTURE}/bin/xmlstarlet" <<'STUB'
 #!/usr/bin/env bash
@@ -33,6 +40,22 @@ if [[ "${DOCKER_FAIL_ON:-}" == "${1:-}" ]]; then
   exit 42
 fi
 STUB
+  cat > "${FIXTURE}/bin/mvn" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${MAVEN_LOG}"
+if [[ "${MAVEN_FAIL:-false}" == "true" ]]; then
+  exit 42
+fi
+rm -f chronivaro-app/target/chronivaro.jar
+rm -rf chronivaro-app/target/lib
+mkdir -p chronivaro-app/target
+if [[ "${MAVEN_MISSING_OUTPUT:-}" != "jar" ]]; then
+  touch chronivaro-app/target/chronivaro.jar
+fi
+if [[ "${MAVEN_MISSING_OUTPUT:-}" != "lib" ]]; then
+  mkdir -p chronivaro-app/target/lib
+fi
+STUB
   cat > "${FIXTURE}/bin/git" <<'STUB'
 #!/usr/bin/env bash
 if [[ "${GIT_UNAVAILABLE:-false}" == "true" ]]; then
@@ -42,7 +65,9 @@ if [[ "${1:-}" == "branch" && "${2:-}" == "--show-current" ]]; then
   printf '%s\n' "${GIT_BRANCH:-}"
 fi
 STUB
-  chmod +x "${FIXTURE}/bin/xmlstarlet" "${FIXTURE}/bin/docker" "${FIXTURE}/bin/git"
+  chmod +x "${FIXTURE}/bin/xmlstarlet" "${FIXTURE}/bin/docker" "${FIXTURE}/bin/mvn" "${FIXTURE}/bin/git"
+  MAVEN_FAIL=false
+  MAVEN_MISSING_OUTPUT=""
 }
 
 function run_script() {
@@ -58,7 +83,32 @@ function run_script() {
     export GIT_BRANCH="${branch}"
     export GIT_UNAVAILABLE="${git_unavailable}"
     export DOCKER_FAIL_ON="${failure}"
+    export MAVEN_LOG="${FIXTURE}/maven.log"
+    export MAVEN_FAIL
+    export MAVEN_MISSING_OUTPUT
     ./build-docker-image.sh "$@"
+  ) > "${FIXTURE}/output.log" 2>&1; then
+    RUN_STATUS=0
+  else
+    RUN_STATUS=$?
+  fi
+}
+
+function run_wrapper() {
+  local branch="${1:-}"
+  shift || true
+
+  if (
+    cd "${TEMP_DIR}"
+    export PATH="${FIXTURE}/bin:${PATH}"
+    export DOCKER_LOG="${FIXTURE}/docker.log"
+    export GIT_BRANCH="${branch}"
+    export GIT_UNAVAILABLE=false
+    export DOCKER_FAIL_ON=""
+    export MAVEN_LOG="${FIXTURE}/maven.log"
+    export MAVEN_FAIL
+    export MAVEN_MISSING_OUTPUT
+    "${FIXTURE}/build-and-push-docker.sh" "$@"
   ) > "${FIXTURE}/output.log" 2>&1; then
     RUN_STATUS=0
   else
@@ -92,6 +142,75 @@ function assert_log() {
     fail "unexpected Docker calls; expected ${expected_display}, got ${actual_display}"
   fi
 }
+
+function assert_maven_log() {
+  local expected="$1"
+  local actual
+  actual="$(<"${FIXTURE}/maven.log")"
+  if [[ "${actual}" != "${expected}" ]]; then
+    fail "unexpected Maven call; expected '${expected}', got '${actual}'"
+  fi
+}
+
+CURRENT_CASE="build from a clean tree and skip tests by default"
+new_fixture clean_build 0.1.0 false
+run_script '' '' false
+assert_status 0
+assert_maven_log 'clean package -DskipTests'
+assert_log 'image build --no-cache --pull -f Dockerfile --tag chronivaro:0.1.0 .'
+
+CURRENT_CASE="rebuild even when outputs already exist"
+new_fixture existing_outputs 0.1.0
+run_script '' '' false
+assert_status 0
+assert_maven_log 'clean package -DskipTests'
+assert_log 'image build --no-cache --pull -f Dockerfile --tag chronivaro:0.1.0 .'
+
+CURRENT_CASE="-t runs Maven tests"
+new_fixture with_tests 0.1.0 false
+run_script '' '' false -t
+assert_status 0
+assert_maven_log 'clean package'
+assert_log 'image build --no-cache --pull -f Dockerfile --tag chronivaro:0.1.0 .'
+
+CURRENT_CASE="wrapper forwards -t and works outside the project directory"
+new_fixture wrapper 0.1.0 false
+run_wrapper '' -t
+assert_status 0
+assert_maven_log 'clean package'
+assert_log \
+  'image build --no-cache --pull -f Dockerfile --tag chronivaro:0.1.0 .' \
+  'tag chronivaro:0.1.0 repo.strolch.li/docker/chronivaro:0' \
+  'push repo.strolch.li/docker/chronivaro:0' \
+  'tag chronivaro:0.1.0 repo.strolch.li/docker/chronivaro:0.1' \
+  'push repo.strolch.li/docker/chronivaro:0.1' \
+  'tag chronivaro:0.1.0 repo.strolch.li/docker/chronivaro:0.1.0' \
+  'push repo.strolch.li/docker/chronivaro:0.1.0' \
+  'tag chronivaro:0.1.0 repo.strolch.li/docker/chronivaro:latest' \
+  'push repo.strolch.li/docker/chronivaro:latest' \
+  'image remove chronivaro:0.1.0' \
+  'image remove repo.strolch.li/docker/chronivaro:0' \
+  'image remove repo.strolch.li/docker/chronivaro:0.1' \
+  'image remove repo.strolch.li/docker/chronivaro:0.1.0' \
+  'image remove repo.strolch.li/docker/chronivaro:latest'
+
+CURRENT_CASE="Maven failure prevents Docker operations"
+new_fixture maven_failure 0.1.0
+MAVEN_FAIL=true
+run_script '' '' false
+assert_status 1
+assert_maven_log 'clean package -DskipTests'
+assert_log
+
+for missing_output in jar lib; do
+  CURRENT_CASE="missing ${missing_output} output prevents Docker operations"
+  new_fixture "missing_${missing_output}" 0.1.0 false
+  MAVEN_MISSING_OUTPUT="${missing_output}"
+  run_script '' '' false
+  assert_status 1
+  assert_maven_log 'clean package -DskipTests'
+  assert_log
+done
 
 CURRENT_CASE="snapshot tags on develop with custom registry and cleanup"
 new_fixture snapshot 0.10.3-SNAPSHOT
