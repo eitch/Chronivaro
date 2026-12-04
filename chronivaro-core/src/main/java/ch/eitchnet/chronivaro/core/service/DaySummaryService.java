@@ -72,9 +72,8 @@ public class DaySummaryService
 			Resource activeEntry = activeEntryOpt.get();
 			ZonedDateTime activeStart = activeEntry.getDate(PARAM_START);
 			LocalDate activeStartDate = activeStart.toLocalDate();
-			WorkingLocation activeLoc = activeEntry.hasParameter(PARAM_WORKING_LOCATION) && !activeEntry
-					.getString(PARAM_WORKING_LOCATION)
-					.isBlank() ? WorkingLocation.valueOf(activeEntry.getString(PARAM_WORKING_LOCATION)) : null;
+			WorkingLocation activeLoc = activeEntry.hasParameter(PARAM_WORKING_LOCATION)
+					? WorkingLocation.fromValue(activeEntry.getString(PARAM_WORKING_LOCATION)) : null;
 
 			if (activeStartDate.isEqual(date)) {
 				activeTimer = new DaySummary.ActiveTimer(activeEntry.getId(), activeStart, activeLoc, false);
@@ -95,13 +94,17 @@ public class DaySummaryService
 			ZonedDateTime start = entry.getDate(PARAM_START);
 			ZonedDateTime end = entry.getDate(PARAM_END);
 			boolean isActive = end.getYear() == 1970;
+			WorkingLocation entryLocation = entry.hasParameter(PARAM_WORKING_LOCATION)
+					? WorkingLocation.fromValue(entry.getString(PARAM_WORKING_LOCATION)) : null;
 
 			if (isActive && start.toLocalDate().isBefore(date))
 				continue;
 
 			if (isActive) {
 				state = DayState.WORKING;
-				workingLocation = WorkingLocation.valueOf(entry.getString(PARAM_WORKING_LOCATION));
+				workingLocation = entryLocation;
+			} else if (workingLocation == null) {
+				workingLocation = entryLocation;
 			}
 
 			// Clip to day boundaries
@@ -122,7 +125,7 @@ public class DaySummaryService
 
 			ranges.add(new WorkEntryRange(entry.getId(), effectiveStart.format(timeFormatter),
 					isActive ? "..." : effectiveEnd.format(timeFormatter), duration, source, createdBy, modified,
-					isOnCall));
+					isOnCall, entryLocation));
 
 			if (lastEnd != null && start.isAfter(lastEnd)) {
 				int breakDuration = (int) Duration.between(lastEnd, start).toMinutes();

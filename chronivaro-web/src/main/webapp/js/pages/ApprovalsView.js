@@ -3,6 +3,8 @@ import AbsenceTypeApi from '../api/AbsenceTypeApi.js';
 import TeamApi from '../api/TeamApi.js';
 import NotificationDialog from '../utils/NotificationDialog.js';
 import Format from '../utils/Format.js';
+import reportDayStatusText, { reportWeekdayText } from '../utils/ReportDayStatus.js';
+import renderReportWorkEntries from '../utils/ReportWorkEntries.js';
 import MonthPicker from '../utils/MonthPicker.js';
 import DatePicker from '../utils/DatePicker.js';
 import I18n from '../i18n/I18n.js';
@@ -686,34 +688,16 @@ export default class ApprovalsView {
 				const hasWork = day.actualMinutes > 0;
 				const hasAbsence = day.approvedAbsenceMinutes > 0 || day.absenceMinutes > 0;
 				const dayStatus = day.reportStatus || (hasWork && hasAbsence ? 'WORKED_WITH_ABSENCE' : (hasWork ? 'WORKED' : (day.isOff ? 'NO_WORK_REQUIRED' : (hasAbsence ? 'SCHEDULED_ABSENCE' : 'MISSING'))));
-				const dayStatusText = I18n.t(`reports.dayStatuses.${dayStatus}`, {}, dayStatus);
-
-				let entriesSummary = '';
-				if (day.workEntries && day.workEntries.length > 0) {
-					entriesSummary = day.workEntries.map(e => {
-						const location = e.workingLocation || day.workingLocation;
-						const locationText = location ? I18n.t(`enums.workingLocation.${location}`, {}, location) : '-';
-						let tag = `${e.start}-${e.end} (${Format.duration(e.durationMinutes)}) · ${locationText}`;
-						const badges = [];
-						if (e.source === 'MANUAL') badges.push(I18n.t('times.manualBadge'));
-						if (e.modified) badges.push(I18n.t('times.modifiedBadge'));
-						if (e.isOnCall) badges.push(I18n.t('times.onCallBadge'));
-						if (badges.length > 0) {
-							tag += ` [${badges.join(', ')}]`;
-						}
-						if (e.createdBy && period && e.createdBy !== period.employeeId && e.createdBy !== period.username && e.createdBy !== (period.employeeName || '')) {
-							tag += ` (${I18n.t('times.createdBy', { user: e.createdBy })})`;
-						}
-						return tag;
-					}).map(entry => `<div class="month-work-entry">${entry}</div>`).join('');
-				}
+				const dayStatusText = reportDayStatusText(dayStatus, day.date);
+				const entriesSummary = renderReportWorkEntries(day.workEntries, day.workingLocation, period);
 				const breakMinutes = day.breakMinutes ?? (day.breaks || []).reduce((total, item) => total + (item.durationMinutes || 0), 0);
 				const isOff = dayStatus === 'NO_WORK_REQUIRED';
-				const workDetails = entriesSummary ? `<div class="month-work-entries">${entriesSummary}</div>` : '';
+				const workDetails = entriesSummary;
+				const weekday = reportWeekdayText(day.date);
 
 				return `
 					<tr class="${isOff ? 'row-off' : ''}">
-						<td><strong>${day.date}</strong></td>
+						<td><strong>${day.date ?? ''}</strong>${weekday ? `<span class="report-weekday">${weekday}</span>` : ''}</td>
 						<td><span class="status-badge report-day-status status-${dayStatus.toLowerCase()}">${dayStatusText}</span>${workDetails}</td>
 						<td>${Format.duration(day.targetMinutes)}</td>
 						<td>${Format.duration(day.actualMinutes)}</td>

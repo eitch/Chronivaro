@@ -2515,6 +2515,120 @@ tr.inactive-row:hover {
     margin-top: 0.2rem;
 }
 
+.report-weekday {
+    display: block;
+    margin-top: 0.1rem;
+    color: var(--text-muted, #64748b);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.report-result-header h3 .report-weekday {
+    display: inline-block;
+    margin-left: 0.45rem;
+}
+
+.report-work-entries {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+    max-width: 32rem;
+}
+
+.report-work-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-left: 3px solid #94a3b8;
+    border-radius: 0.4rem;
+    background-color: #f8fafc;
+    color: var(--text-color);
+    line-height: 1.35;
+}
+
+.report-work-entry-modified {
+    border-color: #fed7aa;
+    border-left-color: #ea580c;
+    background-color: #fff7ed;
+}
+
+.report-work-entry-main,
+.report-work-entry-meta {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    min-width: 0;
+}
+
+.report-work-entry-main {
+    justify-content: space-between;
+}
+
+.report-work-entry-time {
+    color: var(--text-color);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.report-work-entry-duration {
+    color: var(--text-color);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.report-work-entry-location,
+.report-work-entry-creator {
+    color: var(--text-muted, #64748b);
+    font-size: 0.8rem;
+}
+
+.report-work-entry-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.report-work-entry-badge.badge-manual {
+    background-color: #fef3c7;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.report-work-entry-badge.badge-timer {
+    background-color: #e0e7ff;
+    border-color: #c7d2fe;
+    color: #3730a3;
+}
+
+.report-work-entry-badge.badge-modified {
+    background-color: #fed7aa;
+    border-color: #fdba74;
+    color: #9a3412;
+}
+
+.report-work-entry-badge.badge-on-call {
+    background-color: #e0f2fe;
+    border-color: #bae6fd;
+    color: #0369a1;
+}
+
+.report-work-entry-open {
+    color: var(--text-muted, #64748b);
+    font-style: italic;
+    font-weight: 400;
+}
+
 .report-day-status {
     white-space: nowrap;
 }

@@ -3,6 +3,7 @@ package ch.eitchnet.chronivaro.core;
 import ch.eitchnet.chronivaro.core.model.ChronivaroModelHelper;
 import ch.eitchnet.chronivaro.core.model.DayState;
 import ch.eitchnet.chronivaro.core.model.DaySummary;
+import ch.eitchnet.chronivaro.core.model.WorkingLocation;
 import ch.eitchnet.chronivaro.core.service.DaySummaryService;
 import li.strolch.model.Resource;
 import li.strolch.persistence.api.StrolchTransaction;
@@ -86,6 +87,7 @@ public class DaySummaryServiceTest {
 		assertEquals(0, summary.absenceMinutes());
 		assertEquals(0, summary.getBalance());
 		assertEquals(2, summary.workEntries().size());
+		assertEquals(WorkingLocation.OFFICE, summary.workEntries().getFirst().workingLocation());
 		assertEquals(1, summary.breaks().size());
 		assertEquals(60, summary.breaks().getFirst().durationMinutes());
 	}

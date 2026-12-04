@@ -5,6 +5,8 @@ import EmployeeApi from '../api/EmployeeApi.js';
 import AuthApi from '../api/AuthApi.js';
 import NotificationDialog from '../utils/NotificationDialog.js';
 import Format from '../utils/Format.js';
+import reportDayStatusText, { reportWeekdayText } from '../utils/ReportDayStatus.js';
+import renderReportWorkEntries from '../utils/ReportWorkEntries.js';
 import MonthPicker from '../utils/MonthPicker.js';
 import DatePicker from '../utils/DatePicker.js';
 import I18n from '../i18n/I18n.js';
@@ -821,12 +823,13 @@ export default class ReportsView {
 		}
 
 		const stateLabel = I18n.t(`enums.dayState.${data.state}`, {}, data.stateLabel || data.state);
+		const weekday = reportWeekdayText(data.date);
 		const targetEmpId = data.employeeId || this.filters.day?.employeeId || AuthApi.getUserId();
 		const empDisplay = this.getEmployeeDisplay(targetEmpId, data);
 
 		this.resultsContainer.innerHTML = `
 			<div class="report-result-header">
-				<h3>${I18n.t('reports.dayReport')}: ${data.date}</h3>
+				<h3>${I18n.t('reports.dayReport')}: ${data.date ?? ''}${weekday ? ` <span class="report-weekday">${weekday}</span>` : ''}</h3>
 				<span class="report-emp-tag">${I18n.t('common.employee')}: ${empDisplay}</span>
 				<span class="status-badge state-${(data.state || 'OPEN').toLowerCase()}">${stateLabel}</span>
 			</div>
@@ -928,13 +931,9 @@ export default class ReportsView {
 				const hasWork = day.actualMinutes > 0;
 				const hasAbsence = day.approvedAbsenceMinutes > 0 || day.absenceMinutes > 0;
 				const dayStatus = day.reportStatus || (hasWork && hasAbsence ? 'WORKED_WITH_ABSENCE' : (hasWork ? 'WORKED' : (day.isOff ? 'NO_WORK_REQUIRED' : (hasAbsence ? 'SCHEDULED_ABSENCE' : 'MISSING'))));
-				const dayStatusText = I18n.t(`reports.dayStatuses.${dayStatus}`, {}, dayStatus);
-				const workEntriesHtml = (day.workEntries || []).map(entry => {
-					const location = entry.workingLocation || day.workingLocation;
-					const locationText = location ? I18n.t(`enums.workingLocation.${location}`, {}, location) : '-';
-					return `<div class="month-work-entry">${entry.start}-${entry.end} (${Format.duration(entry.durationMinutes)}) · ${locationText}</div>`;
-				}).join('');
-				const workDetails = workEntriesHtml ? `<div class="month-work-entries">${workEntriesHtml}</div>` : '';
+				const dayStatusText = reportDayStatusText(dayStatus, day.date);
+				const workDetails = renderReportWorkEntries(day.workEntries, day.workingLocation);
+				const weekday = reportWeekdayText(day.date);
 				const breakMinutes = day.breakMinutes ?? (day.breaks || []).reduce((total, item) => total + (item.durationMinutes || 0), 0);
 				const isOff = dayStatus === 'NO_WORK_REQUIRED';
 				const onCallTag = day.onCallMinutes > 0
@@ -943,7 +942,7 @@ export default class ReportsView {
 
 				return `
 					<tr class="${isOff ? 'row-off' : ''}">
-						<td><strong>${day.date}</strong>${onCallTag}</td>
+						<td><strong>${day.date ?? ''}</strong>${weekday ? `<span class="report-weekday">${weekday}</span>` : ''}${onCallTag}</td>
 						<td><span class="status-badge report-day-status status-${dayStatus.toLowerCase()}">${dayStatusText}</span>${workDetails}</td>
 						<td>${Format.duration(day.targetMinutes)}</td>
 						<td>${Format.duration(day.actualMinutes)}</td>

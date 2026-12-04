@@ -4,6 +4,7 @@ import ch.eitchnet.chronivaro.core.model.*;
 import li.strolch.model.Resource;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
@@ -38,47 +39,25 @@ public class CsvExportHelper {
 
 		String employeeId = employee != null ? employee.getId() : "";
 		String employeeName = employee != null ? employee.getName() : "";
+		appendCsvRow(sb, "EmployeeId", "EmployeeName", "Date", "DayOfWeek", "TargetMinutes", "ActualMinutes",
+				"HolidayMinutes", "AbsenceMinutes", "UnpaidAbsenceMinutes", "ApprovedAbsenceMinutes", "DayBalanceMinutes",
+				"FormattedDayBalance",
+				"State", "StateLabel", "ReportStatus", "IsOff", "WorkingLocation", "DayBreakMinutes", "OnCallMinutes", "Breaks",
+				"ActiveTimerId", "ActiveTimerStart", "ActiveTimerWorkingLocation", "ActiveTimerPreviousDay",
+				"WorkEntryId", "StartTime", "EndTime", "DurationMinutes", "FormattedDuration", "Source", "CreatedBy",
+				"Modified", "IsOnCall", "WorkEntryWorkingLocation");
 
-		// Summary Section
-		sb.append("Date,EmployeeId,EmployeeName,TargetMinutes,ActualMinutes,HolidayMinutes,AbsenceMinutes,DayBalanceMinutes,FormattedBalance,State,WorkingLocation\n");
-		sb.append(escapeCsv(summary.date())).append(",");
-		sb.append(escapeCsv(employeeId)).append(",");
-		sb.append(escapeCsv(employeeName)).append(",");
-		sb.append(summary.targetMinutes()).append(",");
-		sb.append(summary.actualMinutes()).append(",");
-		sb.append(summary.holidayMinutes()).append(",");
-		sb.append(summary.absenceMinutes()).append(",");
-		sb.append(summary.getBalance()).append(",");
-		sb.append(escapeCsv(formatDuration(summary.getBalance()))).append(",");
-		sb.append(escapeCsv(summary.stateLabel())).append(",");
-		sb.append(escapeCsv(summary.workingLocation() != null ? summary.workingLocation().name() : "")).append("\n\n");
-
-		// Work Entries Section
-		sb.append("WorkEntries:\n");
-		sb.append("WorkEntryId,StartTime,EndTime,DurationMinutes,FormattedDuration,Source,CreatedBy,Modified\n");
-		if (summary.workEntries() != null) {
-			for (WorkEntryRange entry : summary.workEntries()) {
-				sb.append(escapeCsv(entry.id())).append(",");
-				sb.append(escapeCsv(entry.start())).append(",");
-				sb.append(escapeCsv(entry.end())).append(",");
-				sb.append(entry.durationMinutes()).append(",");
-				sb.append(escapeCsv(formatDuration(entry.durationMinutes()))).append(",");
-				sb.append(escapeCsv(entry.source() != null ? entry.source() : "")).append(",");
-				sb.append(escapeCsv(entry.createdBy() != null ? entry.createdBy() : "")).append(",");
-				sb.append(entry.modified()).append("\n");
-			}
-		}
-		sb.append("\n");
-
-		// Breaks Section
-		sb.append("Breaks:\n");
-		sb.append("StartTime,EndTime,DurationMinutes,FormattedDuration\n");
-		if (summary.breaks() != null) {
-			for (BreakRange brk : summary.breaks()) {
-				sb.append(escapeCsv(brk.start())).append(",");
-				sb.append(escapeCsv(brk.end())).append(",");
-				sb.append(brk.durationMinutes()).append(",");
-				sb.append(escapeCsv(formatDuration(brk.durationMinutes()))).append("\n");
+		if (summary != null) {
+			List<WorkEntryRange> workEntries = summary.workEntries();
+			if (workEntries == null || workEntries.isEmpty())
+				workEntries = java.util.Collections.singletonList(null);
+			for (WorkEntryRange entry : workEntries) {
+				List<Object> row = new ArrayList<>();
+				row.add(employeeId);
+				row.add(employeeName);
+				appendDayFields(row, summary);
+				appendWorkEntryFields(row, entry);
+				appendCsvRow(sb, row);
 			}
 		}
 
@@ -91,42 +70,175 @@ public class CsvExportHelper {
 
 		String employeeId = employee != null ? employee.getId() : (summary != null ? summary.employeeId() : "");
 		String employeeName = employee != null ? employee.getName() : "";
+		appendCsvRow(sb, "EmployeeId", "EmployeeName", "YearMonth", "PeriodState", "TotalTargetMinutes",
+				"TotalActualMinutes", "PaidAbsenceMinutes", "UnpaidAbsenceMinutes", "VacationMinutes",
+				"TotalHolidayMinutes", "TotalAbsenceMinutes", "TotalBreakMinutes", "InitialBalanceMinutes", "ManualCorrectionsMinutes",
+				"TotalOnCallMinutes", "TargetMinutesToDate", "ActualMinutesToDate", "HolidayMinutesToDate",
+				"AbsenceMinutesToDate", "PeriodBalanceMinutes", "EndBalanceMinutes", "FullPeriodBalanceMinutes",
+				"FullEndBalanceMinutes", "BalanceToDateMinutes", "EndBalanceToDateMinutes", "FormattedEndBalance",
+				"FormattedFullEndBalance", "FormattedEndBalanceToDate", "Date",
+				"DayOfWeek", "TargetMinutes", "ActualMinutes", "HolidayMinutes", "AbsenceMinutes",
+				"UnpaidAbsenceMinutesForDay", "ApprovedAbsenceMinutes", "DayBalanceMinutes", "FormattedDayBalance",
+				"State", "StateLabel",
+				"ReportStatus", "IsOff", "WorkingLocation", "DayBreakMinutes", "OnCallMinutes", "Breaks", "ActiveTimerId",
+				"ActiveTimerStart", "ActiveTimerWorkingLocation", "ActiveTimerPreviousDay", "WorkEntryId", "StartTime",
+				"EndTime", "DurationMinutes", "FormattedDuration", "Source", "CreatedBy", "Modified", "IsOnCall",
+				"WorkEntryWorkingLocation");
 
-		// Daily Breakdown Table
-		sb.append("Date,DayOfWeek,TargetMinutes,ActualMinutes,HolidayMinutes,AbsenceMinutes,DayBalanceMinutes,FormattedBalance,State\n");
-		if (summary != null && summary.daySummaries() != null) {
-			for (DaySummary day : summary.daySummaries()) {
-				sb.append(escapeCsv(day.date())).append(",");
-				sb.append(escapeCsv(day.date().getDayOfWeek().name())).append(",");
-				sb.append(day.targetMinutes()).append(",");
-				sb.append(day.actualMinutes()).append(",");
-				sb.append(day.holidayMinutes()).append(",");
-				sb.append(day.absenceMinutes()).append(",");
-				sb.append(day.getBalance()).append(",");
-				sb.append(escapeCsv(formatDuration(day.getBalance()))).append(",");
-				sb.append(escapeCsv(day.stateLabel())).append("\n");
-			}
-		}
-		sb.append("\n");
-
-		// Monthly Summary Footer
-		sb.append("EmployeeId,EmployeeName,YearMonth,TotalTargetMinutes,TotalActualMinutes,TotalHolidayMinutes,TotalAbsenceMinutes,InitialBalanceMinutes,PeriodBalanceMinutes,EndBalanceMinutes,FormattedEndBalance,PeriodState\n");
 		if (summary != null) {
-			sb.append(escapeCsv(employeeId)).append(",");
-			sb.append(escapeCsv(employeeName)).append(",");
-			sb.append(escapeCsv(summary.yearMonth())).append(",");
-			sb.append(summary.totalTargetMinutes()).append(",");
-			sb.append(summary.totalActualMinutes()).append(",");
-			sb.append(summary.totalHolidayMinutes()).append(",");
-			sb.append(summary.totalAbsenceMinutes()).append(",");
-			sb.append(summary.initialBalanceMinutes()).append(",");
-			sb.append(summary.getPeriodBalance()).append(",");
-			sb.append(summary.getEndBalance()).append(",");
-			sb.append(escapeCsv(formatDuration(summary.getEndBalance()))).append(",");
-			sb.append(escapeCsv(periodState != null ? periodState : "OPEN")).append("\n");
+			List<DaySummary> days = summary.daySummaries();
+			if (days == null || days.isEmpty())
+				days = java.util.Collections.singletonList(null);
+			for (DaySummary day : days) {
+				List<WorkEntryRange> workEntries = day == null ? null : day.workEntries();
+				if (workEntries == null || workEntries.isEmpty())
+					workEntries = java.util.Collections.singletonList(null);
+				for (WorkEntryRange entry : workEntries) {
+					List<Object> row = new ArrayList<>();
+					row.add(employeeId);
+					row.add(employeeName);
+					row.add(summary.yearMonth());
+					row.add(periodState != null ? periodState : "OPEN");
+					appendMonthFields(row, summary);
+					appendDayFields(row, day);
+					appendWorkEntryFields(row, entry);
+					appendCsvRow(sb, row);
+				}
+			}
 		}
 
 		return sb.toString();
+	}
+
+	private static void appendMonthFields(List<Object> row, MonthSummary summary) {
+		row.add(summary.totalTargetMinutes());
+		row.add(summary.totalActualMinutes());
+		row.add(summary.paidAbsenceMinutes());
+		row.add(summary.unpaidAbsenceMinutes());
+		row.add(summary.vacationMinutes());
+		row.add(summary.totalHolidayMinutes());
+		row.add(summary.totalAbsenceMinutes());
+		row.add(summary.getTotalBreakMinutes());
+		row.add(summary.initialBalanceMinutes());
+		row.add(summary.manualCorrectionsMinutes());
+		row.add(summary.totalOnCallMinutes());
+		row.add(summary.targetMinutesToDate());
+		row.add(summary.actualMinutesToDate());
+		row.add(summary.holidayMinutesToDate());
+		row.add(summary.absenceMinutesToDate());
+		row.add(summary.getPeriodBalance());
+		row.add(summary.getEndBalance());
+		row.add(summary.getFullPeriodBalance());
+		row.add(summary.getFullEndBalance());
+		row.add(summary.getBalanceToDate());
+		row.add(summary.getEndBalanceToDate());
+		row.add(formatDuration(summary.getEndBalance()));
+		row.add(formatDuration(summary.getFullEndBalance()));
+		row.add(formatDuration(summary.getEndBalanceToDate()));
+	}
+
+	private static void appendDayFields(List<Object> row, DaySummary day) {
+		if (day == null) {
+			for (int i = 0; i < 22; i++)
+				row.add("");
+			return;
+		}
+		row.add(day.date());
+		row.add(day.date() != null ? day.date().getDayOfWeek().name() : "");
+		row.add(day.targetMinutes());
+		row.add(day.actualMinutes());
+		row.add(day.holidayMinutes());
+		row.add(day.absenceMinutes());
+		row.add(day.unpaidAbsenceMinutes());
+		row.add(day.getApprovedAbsenceMinutes());
+		row.add(day.getBalance());
+		row.add(formatDuration(day.getBalance()));
+		row.add(day.state() != null ? day.state().name() : "");
+		row.add(day.stateLabel());
+		row.add(day.reportStatus() != null ? day.reportStatus().name() : "");
+		row.add(day.isOff());
+		row.add(day.workingLocation() != null ? day.workingLocation().name() : "");
+		row.add(day.getBreakMinutes());
+		row.add(day.getOnCallMinutes());
+		row.add(formatBreaks(day.breaks()));
+		DaySummary.ActiveTimer activeTimer = day.activeTimer();
+		row.add(activeTimer != null ? activeTimer.id() : "");
+		row.add(activeTimer != null && activeTimer.start() != null
+				? activeTimer.start().format(DateTimeFormatter.ISO_ZONED_DATE_TIME) : "");
+		row.add(activeTimer != null && activeTimer.workingLocation() != null
+				? activeTimer.workingLocation().name() : "");
+		row.add(activeTimer != null ? activeTimer.isPreviousDay() : "");
+	}
+
+	private static void appendWorkEntryFields(List<Object> row, WorkEntryRange entry) {
+		if (entry == null) {
+			for (int i = 0; i < 10; i++)
+				row.add("");
+			return;
+		}
+		row.add(entry.id());
+		row.add(entry.start());
+		row.add(entry.end());
+		row.add(entry.durationMinutes());
+		row.add(formatDuration(entry.durationMinutes()));
+		row.add(entry.source());
+		row.add(entry.createdBy());
+		row.add(entry.modified());
+		row.add(entry.isOnCall());
+		row.add(entry.workingLocation() != null ? entry.workingLocation().name() : "");
+	}
+
+	private static String formatBreaks(List<BreakRange> breaks) {
+		if (breaks == null || breaks.isEmpty())
+			return "[]";
+		StringBuilder json = new StringBuilder("[");
+		for (int i = 0; i < breaks.size(); i++) {
+			if (i > 0)
+				json.append(',');
+			BreakRange brk = breaks.get(i);
+			json.append("{\"start\":\"").append(escapeJson(brk.start())).append("\",\"end\":\"")
+					.append(escapeJson(brk.end())).append("\",\"durationMinutes\":").append(brk.durationMinutes())
+					.append(",\"formattedDuration\":\"").append(formatDuration(brk.durationMinutes())).append("\"}");
+		}
+		return json.append(']').toString();
+	}
+
+	private static String escapeJson(String value) {
+		if (value == null)
+			return "";
+		StringBuilder escaped = new StringBuilder();
+		for (int i = 0; i < value.length(); i++) {
+			char character = value.charAt(i);
+			switch (character) {
+				case '"' -> escaped.append("\\\"");
+				case '\\' -> escaped.append("\\\\");
+				case '\b' -> escaped.append("\\b");
+				case '\f' -> escaped.append("\\f");
+				case '\n' -> escaped.append("\\n");
+				case '\r' -> escaped.append("\\r");
+				case '\t' -> escaped.append("\\t");
+				default -> {
+					if (character < 0x20)
+						escaped.append(String.format("\\u%04x", (int) character));
+					else
+						escaped.append(character);
+				}
+			}
+		}
+		return escaped.toString();
+	}
+
+	private static void appendCsvRow(StringBuilder sb, Object... values) {
+		appendCsvRow(sb, List.of(values));
+	}
+
+	private static void appendCsvRow(StringBuilder sb, List<?> values) {
+		for (int i = 0; i < values.size(); i++) {
+			if (i > 0)
+				sb.append(',');
+			sb.append(escapeCsv(values.get(i)));
+		}
+		sb.append('\n');
 	}
 
 	public static String exportVacationReportToCsv(VacationAccountSummary summary, List<Resource> entries, Resource employee, int year) {

@@ -343,6 +343,8 @@ public class WebReportsUiTest extends AbstractChronivaroRestfulTest {
 		assertTrue("style.css must exist", styleCss.exists());
 		String cssContent = Files.readString(styleCss.toPath());
 		assertTrue("style.css must include report styles", cssContent.contains("#reports-view") && cssContent.contains(".btn-export"));
+		assertTrue("style.css must include work-entry card styles", cssContent.contains(".report-work-entry") && cssContent.contains(".report-work-entry-modified"));
+		assertTrue("style.css must include weekday labels", cssContent.contains(".report-weekday"));
 	}
 
 	@Test

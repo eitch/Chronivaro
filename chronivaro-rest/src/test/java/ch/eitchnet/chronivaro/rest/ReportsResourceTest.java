@@ -185,7 +185,7 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			workEntry.setRelationId(PARAM_EMPLOYEE, "employee_emp");
 			workEntry.setRelation(PARAM_WORK_DAY, workDay);
 			workEntry.setDate(PARAM_START, ZonedDateTime.parse("2026-08-03T08:00:00+02:00[Europe/Zurich]"));
-			workEntry.setDate(PARAM_END, ZonedDateTime.parse("2026-08-03T17:00:00+02:00[Europe/Zurich]"));
+			workEntry.setDate(PARAM_END, ZonedDateTime.parse("2026-08-03T12:00:00+02:00[Europe/Zurich]"));
 			workEntry.setString(PARAM_WORKING_LOCATION, "OFFICE");
 			workEntry.setString(PARAM_SOURCE, "MANUAL");
 			workEntry.setString(PARAM_COMMENT, "Regular workday");
@@ -193,6 +193,17 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			tx.add(workEntry);
 
 			workDay.addRelation(PARAM_WORK_ENTRIES, workEntry);
+
+			Resource secondWorkEntry = tx.getResourceTemplate(TYPE_WORK_ENTRY, true);
+			secondWorkEntry.setId("we-report-2");
+			secondWorkEntry.setRelationId(PARAM_EMPLOYEE, "employee_emp");
+			secondWorkEntry.setRelation(PARAM_WORK_DAY, workDay);
+			secondWorkEntry.setDate(PARAM_START, ZonedDateTime.parse("2026-08-03T13:00:00+02:00[Europe/Zurich]"));
+			secondWorkEntry.setDate(PARAM_END, ZonedDateTime.parse("2026-08-03T18:00:00+02:00[Europe/Zurich]"));
+			secondWorkEntry.setString(PARAM_WORKING_LOCATION, "HOME_OFFICE");
+			secondWorkEntry.setString(PARAM_SOURCE, "TIMER");
+			tx.add(secondWorkEntry);
+			workDay.addRelation(PARAM_WORK_ENTRIES, secondWorkEntry);
 			tx.add(workDay);
 
 			// Add an Absence
@@ -257,9 +268,19 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			assertTrue(resCsv.getMediaType().toString().contains("text/csv"));
 			String csvStr = resCsv.readEntity(String.class);
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM));
-			assertTrue(csvStr.contains("Date,EmployeeId,EmployeeName,TargetMinutes,ActualMinutes"));
-			assertTrue(csvStr.contains("employee_emp"));
-			assertTrue(csvStr.contains("WorkEntries:"));
+			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM +
+					"EmployeeId,EmployeeName,Date,DayOfWeek,TargetMinutes,ActualMinutes"));
+			assertFalse(csvStr.contains("WorkEntries:"));
+			String[] rows = csvStr.substring(1).strip().split("\\R");
+			assertEquals(3, rows.length);
+			assertTrue(rows[1].contains("employee_emp"));
+			assertTrue(rows[1].contains("2026-08-03"));
+			assertTrue(rows[1].contains("540"));
+			assertTrue(rows[1].contains("we-report-1"));
+			assertTrue(rows[2].contains("employee_emp"));
+			assertTrue(rows[2].contains("2026-08-03"));
+			assertTrue(rows[2].contains("540"));
+			assertTrue(rows[2].contains("we-report-2"));
 		}
 
 		// 3. Unauthorized access by employee to another employee
@@ -309,8 +330,16 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			assertTrue(resCsv.getMediaType().toString().contains("text/csv"));
 			String csvStr = resCsv.readEntity(String.class);
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM));
-			assertTrue(csvStr.contains("Date,DayOfWeek,TargetMinutes,ActualMinutes,HolidayMinutes,AbsenceMinutes"));
-			assertTrue(csvStr.contains("EmployeeId,EmployeeName,YearMonth,TotalTargetMinutes"));
+			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM +
+					"EmployeeId,EmployeeName,YearMonth,PeriodState,TotalTargetMinutes"));
+			assertTrue(csvStr.contains("TotalBreakMinutes"));
+			assertTrue(csvStr.contains("WorkEntryWorkingLocation"));
+			String[] rows = csvStr.substring(1).strip().split("\\R");
+			long matchingWorkEntryRows = java.util.Arrays.stream(rows).skip(1)
+					.filter(row -> row.contains("2026-08-03") && row.contains("we-report-")).count();
+			assertEquals(2, matchingWorkEntryRows);
+			for (int i = 1; i < rows.length; i++)
+				assertTrue("Month totals should be repeated on every row", rows[i].contains(",540,"));
 		}
 	}
 

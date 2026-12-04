@@ -164,7 +164,7 @@ export class I18nEngine {
 				url = `${basePath}i18n/${lang}.json`;
 			}
 
-			const response = await fetch(url);
+			const response = await fetch(url, { cache: 'no-cache' });
 			if (!response.ok) {
 				throw new Error(`Failed to load translation bundle: ${url} (status ${response.status})`);
 			}
