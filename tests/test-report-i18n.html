@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<link rel="stylesheet" href="../chronivaro-web/src/main/webapp/assets/css/style.css">
+	<title>Report translation regression test</title>
+</head>
+<body>
+	<pre id="results" data-status="running">Running report translation regression test...</pre>
+	<script type="module">
+		import I18n from '../chronivaro-web/src/main/webapp/js/i18n/I18n.js';
+		import ReportsView from '../chronivaro-web/src/main/webapp/js/pages/ReportsView.js';
+		import ApprovalsView from '../chronivaro-web/src/main/webapp/js/pages/ApprovalsView.js';
+
+		const results = document.getElementById('results');
+		const browserFetch = window.fetch.bind(window);
+		window.fetch = async (input, options) => {
+			const requestUrl = new URL(input, window.location.href);
+			const bundleMatch = requestUrl.pathname.match(/\/i18n\/(de|en)\.json$/);
+			if (!bundleMatch || !requestUrl.pathname.startsWith('/tests/')) {
+				return browserFetch(input, options);
+			}
+
+			const language = bundleMatch[1];
+			const response = await browserFetch(`/chronivaro-web/src/main/webapp/i18n/${language}.json`);
+			const bundle = await response.json();
+			if (options?.cache !== 'no-cache') {
+				delete bundle.reports.dayStatuses.NO_WORK_REQUIRED;
+			}
+			return new Response(JSON.stringify(bundle), {
+				headers: { 'Content-Type': 'application/json' }
+			});
+		};
+
+		function assertContains(html, expected, context) {
+			if (!html.includes(expected)) {
+				throw new Error(`${context}: expected rendered content to contain '${expected}'`);
+			}
+		}
+
+		function assertOccurrences(html, expected, count, context) {
+			const actual = html.split(expected).length - 1;
+			if (actual !== count) {
+				throw new Error(`${context}: expected '${expected}' ${count} times, got ${actual}`);
+			}
+		}
+
+		function assertWorkEntryStyles(html) {
+			const parsed = document.createElement('div');
+			parsed.innerHTML = html;
+			const modifiedCard = parsed.querySelector('.report-work-entry-modified');
+			if (!modifiedCard) {
+				throw new Error('Expected a modified work-entry card for style inspection');
+			}
+
+			for (const width of [720, 280]) {
+				const probe = document.createElement('div');
+				probe.style.cssText = `position: fixed; left: -10000px; width: ${width}px;`;
+				probe.innerHTML = modifiedCard.outerHTML;
+				document.body.appendChild(probe);
+				const card = probe.querySelector('.report-work-entry');
+				const cardStyle = window.getComputedStyle(card);
+				if (cardStyle.display !== 'flex' || cardStyle.borderLeftColor !== 'rgb(234, 88, 12)') {
+					throw new Error(`Work-entry card styling was not applied at ${width}px`);
+				}
+				if (card.scrollWidth > card.clientWidth) {
+					throw new Error(`Work-entry card overflows its container at ${width}px`);
+				}
+				probe.remove();
+			}
+		}
+
+		function reportData() {
+			const dayDefaults = {
+				actualMinutes: 0,
+				approvedAbsenceMinutes: 0,
+				absenceMinutes: 0,
+				balance: 0,
+				breakMinutes: 0,
+				targetMinutes: 0
+			};
+			return {
+				employeeId: 'fixture',
+				employeeName: 'Fixture Employee',
+				yearMonth: '2026-01',
+				periodBalanceMinutes: 0,
+				endBalanceMinutes: 0,
+				daySummaries: [
+					{ ...dayDefaults, date: '2026-01-03', reportStatus: 'NO_WORK_REQUIRED' },
+					{ ...dayDefaults, date: '2026-01-04', reportStatus: 'NO_WORK_REQUIRED' },
+					{ ...dayDefaults, date: '2026-01-11', isOff: true },
+					{ ...dayDefaults, date: '2026-01-01', reportStatus: 'NO_WORK_REQUIRED' },
+					{
+						...dayDefaults,
+						date: '2026-01-10',
+						targetMinutes: 480,
+						actualMinutes: 390,
+						reportStatus: 'WORKED',
+						workingLocation: 'OFFICE',
+						workEntries: [
+							{
+								start: '09:00', end: '12:00', durationMinutes: 180, source: 'MANUAL',
+								modified: true, isOnCall: true, createdBy: 'supervisor'
+							},
+							{
+								start: '12:30', end: '16:00', durationMinutes: 210, workingLocation: 'HOME',
+								source: 'TIMER', modified: false, isOnCall: false
+							},
+							{ start: '16:00', durationMinutes: 0 }
+						]
+					},
+					{ ...dayDefaults, date: '2026-01-18', targetMinutes: 480, reportStatus: 'MISSING' },
+					{ ...dayDefaults, date: '2026-01-17', reportStatus: 'SCHEDULED_ABSENCE' },
+					{ ...dayDefaults, date: '2026-01-03', reportStatus: 'UNKNOWN_STATUS' },
+					{ ...dayDefaults, date: '2026-02-30', reportStatus: 'NO_WORK_REQUIRED' },
+					{ ...dayDefaults, reportStatus: 'NO_WORK_REQUIRED' }
+				]
+			};
+		}
+
+		function dayReportData(date) {
+			return {
+				date,
+				balance: 0,
+				state: 'OPEN',
+				stateLabel: 'Open',
+				employeeId: 'fixture',
+				employeeName: 'Fixture Employee',
+				targetMinutes: 0,
+				actualMinutes: 0,
+				workEntries: [],
+				breaks: []
+			};
+		}
+
+		try {
+			for (const language of ['de', 'en']) {
+				await I18n.setLanguage(language, false);
+				const data = reportData();
+				const weekendLabel = I18n.t('calendar.weekend');
+				const noWorkLabel = I18n.t('reports.dayStatuses.NO_WORK_REQUIRED');
+				const workedLabel = I18n.t('reports.dayStatuses.WORKED');
+				const missingLabel = I18n.t('reports.dayStatuses.MISSING');
+				const scheduledAbsenceLabel = I18n.t('reports.dayStatuses.SCHEDULED_ABSENCE');
+
+				const reportsView = new ReportsView(null);
+				reportsView.resultsContainer = {};
+				reportsView.renderMonthReport(data);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, weekendLabel, 3, `${language} monthly report weekends`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, noWorkLabel, 3, `${language} monthly report other no-work dates`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'class="report-weekday"', 8, `${language} monthly report valid weekdays`);
+				assertContains(reportsView.resultsContainer.innerHTML, I18n.t('weekdays.6'), `${language} Saturday label`);
+				assertContains(reportsView.resultsContainer.innerHTML, I18n.t('weekdays.7'), `${language} Sunday label`);
+				assertContains(reportsView.resultsContainer.innerHTML, workedLabel, `${language} worked weekend`);
+				assertContains(reportsView.resultsContainer.innerHTML, missingLabel, `${language} scheduled working weekend`);
+				assertContains(reportsView.resultsContainer.innerHTML, scheduledAbsenceLabel, `${language} scheduled-absence weekend`);
+				assertContains(reportsView.resultsContainer.innerHTML, 'UNKNOWN_STATUS', `${language} unknown report status`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'report-work-entry-time', 3, `${language} monthly work entries`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'report-work-entry-modified', 1, `${language} modified work entry`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'badge-modified', 1, `${language} modified badge`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'badge-manual', 1, `${language} manual source badge`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'badge-timer', 1, `${language} timer source badge`);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, 'badge-on-call', 1, `${language} on-call badge`);
+				assertContains(reportsView.resultsContainer.innerHTML, I18n.t('reports.inProgress'), `${language} active work entry`);
+				assertContains(reportsView.resultsContainer.innerHTML, I18n.t('enums.workingLocation.OFFICE', {}, 'OFFICE'), `${language} fallback work location`);
+				assertContains(reportsView.resultsContainer.innerHTML, I18n.t('enums.workingLocation.HOME', {}, 'HOME'), `${language} entry work location`);
+				assertWorkEntryStyles(reportsView.resultsContainer.innerHTML);
+
+				const dayView = new ReportsView(null);
+				dayView.resultsContainer = {};
+				dayView.renderDayReport(dayReportData('2026-01-01'));
+				assertContains(dayView.resultsContainer.innerHTML, I18n.t('weekdays.4'), `${language} day report weekday`);
+				assertOccurrences(dayView.resultsContainer.innerHTML, 'class="report-weekday"', 1, `${language} day report valid weekday`);
+				dayView.renderDayReport(dayReportData('2026-02-30'));
+				assertOccurrences(dayView.resultsContainer.innerHTML, 'class="report-weekday"', 0, `${language} invalid day report date`);
+				dayView.renderDayReport(dayReportData(null));
+				assertOccurrences(dayView.resultsContainer.innerHTML, 'class="report-weekday"', 0, `${language} missing day report date`);
+
+				const approvalsView = new ApprovalsView(null);
+				const approvalContainer = {};
+				approvalsView.renderPeriodDetailModalContent(approvalContainer, data, {
+					employeeId: 'fixture',
+					username: 'fixture',
+					employeeName: 'Fixture Employee'
+				});
+				assertOccurrences(approvalContainer.innerHTML, weekendLabel, 3, `${language} approval detail weekends`);
+				assertOccurrences(approvalContainer.innerHTML, noWorkLabel, 3, `${language} approval detail other no-work dates`);
+				assertOccurrences(approvalContainer.innerHTML, 'class="report-weekday"', 8, `${language} approval valid weekdays`);
+				assertContains(approvalContainer.innerHTML, workedLabel, `${language} approval worked weekend`);
+				assertContains(approvalContainer.innerHTML, missingLabel, `${language} approval scheduled working weekend`);
+				assertContains(approvalContainer.innerHTML, scheduledAbsenceLabel, `${language} approval scheduled-absence weekend`);
+				assertContains(approvalContainer.innerHTML, 'UNKNOWN_STATUS', `${language} unknown approval status`);
+				assertOccurrences(approvalContainer.innerHTML, 'report-work-entry-time', 3, `${language} approval work entries`);
+				assertOccurrences(approvalContainer.innerHTML, 'report-work-entry-modified', 1, `${language} approval modified work entry`);
+				assertOccurrences(approvalContainer.innerHTML, 'badge-modified', 1, `${language} approval modified badge`);
+				assertOccurrences(approvalContainer.innerHTML, 'badge-manual', 1, `${language} approval manual source badge`);
+				assertOccurrences(approvalContainer.innerHTML, 'badge-timer', 1, `${language} approval timer source badge`);
+				assertOccurrences(approvalContainer.innerHTML, 'badge-on-call', 1, `${language} approval on-call badge`);
+				assertContains(approvalContainer.innerHTML, I18n.t('times.createdBy', { user: 'supervisor' }), `${language} approval creator attribution`);
+			}
+
+			results.dataset.status = 'passed';
+			results.textContent = 'PASS: translated statuses, weekdays, work-entry cards, and responsive styles in both report views and languages.';
+		} catch (error) {
+			results.dataset.status = 'failed';
+			results.textContent = `FAIL: ${error.stack || error.message}`;
+			throw error;
+		}
+	</script>
+</body>
+</html>
