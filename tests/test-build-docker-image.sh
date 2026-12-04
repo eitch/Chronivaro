@@ -35,8 +35,11 @@ fi
 STUB
   cat > "${FIXTURE}/bin/git" <<'STUB'
 #!/usr/bin/env bash
-if [[ -n "${GIT_BRANCH:-}" ]]; then
-  printf '* %s\n' "${GIT_BRANCH}"
+if [[ "${GIT_UNAVAILABLE:-false}" == "true" ]]; then
+  exit 1
+fi
+if [[ "${1:-}" == "branch" && "${2:-}" == "--show-current" ]]; then
+  printf '%s\n' "${GIT_BRANCH:-}"
 fi
 STUB
   chmod +x "${FIXTURE}/bin/xmlstarlet" "${FIXTURE}/bin/docker" "${FIXTURE}/bin/git"
@@ -45,13 +48,15 @@ STUB
 function run_script() {
   local branch="${1:-}"
   local failure="${2:-}"
-  shift 2 || true
+  local git_unavailable="${3:-false}"
+  shift 3 || true
 
   if (
     cd "${FIXTURE}"
     export PATH="${FIXTURE}/bin:${PATH}"
     export DOCKER_LOG="${FIXTURE}/docker.log"
     export GIT_BRANCH="${branch}"
+    export GIT_UNAVAILABLE="${git_unavailable}"
     export DOCKER_FAIL_ON="${failure}"
     ./build-docker-image.sh "$@"
   ) > "${FIXTURE}/output.log" 2>&1; then
@@ -90,7 +95,7 @@ function assert_log() {
 
 CURRENT_CASE="snapshot tags on develop with custom registry and cleanup"
 new_fixture snapshot 0.10.3-SNAPSHOT
-run_script develop '' -p -c -r registry.example
+run_script develop '' false -p -c -r registry.example
 assert_status 0
 assert_log \
   'image build --no-cache --pull -f Dockerfile --tag chronivaro:0.10.3-SNAPSHOT .' \
@@ -100,14 +105,17 @@ assert_log \
   'push registry.example/docker/chronivaro:0.10-SNAPSHOT' \
   'tag chronivaro:0.10.3-SNAPSHOT registry.example/docker/chronivaro:0.10.3-SNAPSHOT' \
   'push registry.example/docker/chronivaro:0.10.3-SNAPSHOT' \
+  'tag chronivaro:0.10.3-SNAPSHOT registry.example/docker/chronivaro:develop' \
+  'push registry.example/docker/chronivaro:develop' \
   'image remove chronivaro:0.10.3-SNAPSHOT' \
   'image remove registry.example/docker/chronivaro:0-SNAPSHOT' \
   'image remove registry.example/docker/chronivaro:0.10-SNAPSHOT' \
-  'image remove registry.example/docker/chronivaro:0.10.3-SNAPSHOT'
+  'image remove registry.example/docker/chronivaro:0.10.3-SNAPSHOT' \
+  'image remove registry.example/docker/chronivaro:develop'
 
-CURRENT_CASE="release version tags and latest"
+CURRENT_CASE="feature branches publish release tags and latest, not develop"
 new_fixture release 1.2.3
-run_script '' '' -p
+run_script feature/example '' false -p
 assert_status 0
 assert_log \
   'image build --no-cache --pull -f Dockerfile --tag chronivaro:1.2.3 .' \
@@ -120,9 +128,52 @@ assert_log \
   'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:latest' \
   'push repo.strolch.li/docker/chronivaro:latest'
 
+CURRENT_CASE="develop release publishes develop and latest"
+new_fixture develop_release 1.2.3
+run_script develop '' false -p
+assert_status 0
+assert_log \
+  'image build --no-cache --pull -f Dockerfile --tag chronivaro:1.2.3 .' \
+  'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:1' \
+  'push repo.strolch.li/docker/chronivaro:1' \
+  'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:1.2' \
+  'push repo.strolch.li/docker/chronivaro:1.2' \
+  'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:1.2.3' \
+  'push repo.strolch.li/docker/chronivaro:1.2.3' \
+  'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:develop' \
+  'push repo.strolch.li/docker/chronivaro:develop' \
+  'tag chronivaro:1.2.3 repo.strolch.li/docker/chronivaro:latest' \
+  'push repo.strolch.li/docker/chronivaro:latest'
+
+CURRENT_CASE="detached HEAD does not publish develop"
+new_fixture detached 2.4.6-SNAPSHOT
+run_script '' '' false -p
+assert_status 0
+assert_log \
+  'image build --no-cache --pull -f Dockerfile --tag chronivaro:2.4.6-SNAPSHOT .' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2-SNAPSHOT' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2.4-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2.4-SNAPSHOT' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2.4.6-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2.4.6-SNAPSHOT'
+
+CURRENT_CASE="unavailable Git does not publish develop"
+new_fixture unavailable_git 2.4.6-SNAPSHOT
+run_script develop '' true -p
+assert_status 0
+assert_log \
+  'image build --no-cache --pull -f Dockerfile --tag chronivaro:2.4.6-SNAPSHOT .' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2-SNAPSHOT' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2.4-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2.4-SNAPSHOT' \
+  'tag chronivaro:2.4.6-SNAPSHOT repo.strolch.li/docker/chronivaro:2.4.6-SNAPSHOT' \
+  'push repo.strolch.li/docker/chronivaro:2.4.6-SNAPSHOT'
+
 CURRENT_CASE="build-only cleanup removes only the built image"
 new_fixture build_only 2.4.6
-run_script '' '' -c
+run_script '' '' false -c
 assert_status 0
 assert_log \
   'image build --no-cache --pull -f Dockerfile --tag chronivaro:2.4.6 .' \
@@ -131,14 +182,14 @@ assert_log \
 for invalid_version in '1.2' 'v1.2.3' '1.2.3-beta' ''; do
   CURRENT_CASE="reject invalid version '${invalid_version}' before Docker operations"
   new_fixture invalid "${invalid_version}"
-  run_script '' '' -p
+  run_script '' '' false -p
   assert_status 1
   assert_log
 done
 
 CURRENT_CASE="propagate Docker push failures"
 new_fixture push_failure 3.4.5
-run_script '' push -p
+run_script '' push false -p
 assert_status 1
 assert_log \
   'image build --no-cache --pull -f Dockerfile --tag chronivaro:3.4.5 .' \

@@ -91,6 +91,7 @@ declare MAJOR
 declare MINOR
 declare PATCH
 declare VERSION_SUFFIX
+declare CURRENT_BRANCH
 declare -a VERSION_TAGS
 declare -a TAG_PATHS
 
@@ -116,6 +117,7 @@ VERSION_TAGS=(
 
 DOCKER_TAG="${APP_TAG}:${VERSION}"
 DOCKER_LATEST_TAG="${APP_TAG}:latest"
+CURRENT_BRANCH="$(git branch --show-current 2>/dev/null || true)"
 
 info "Building ${APP_TAG} docker image with tag: ${DOCKER_TAG}, using registry ${REGISTRY}"
 
@@ -131,6 +133,9 @@ info
 for version_tag in "${VERSION_TAGS[@]}"; do
   TAG_PATHS+=("${REGISTRY}/docker/${APP_TAG}:${version_tag}")
 done
+if [[ "${CURRENT_BRANCH}" == "develop" ]]; then
+  TAG_PATHS+=("${REGISTRY}/docker/${APP_TAG}:develop")
+fi
 
 TAG_LATEST_PATH="${REGISTRY}/docker/${DOCKER_LATEST_TAG}"
 
