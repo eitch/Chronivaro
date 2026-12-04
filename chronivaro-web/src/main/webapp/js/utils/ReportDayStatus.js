@@ -1,5 +1,10 @@
 import I18n from '../i18n/I18n.js';
 
+export function reportBreakTimeText() {
+	const fallback = I18n.getLanguage() === 'de' ? 'Pausen' : 'Breaks';
+	return I18n.t('reports.breakTime', {}, fallback);
+}
+
 function weekdayForIsoDate(date) {
 	if (typeof date !== 'string') {
 		return null;

@@ -3,7 +3,7 @@ import AbsenceTypeApi from '../api/AbsenceTypeApi.js';
 import TeamApi from '../api/TeamApi.js';
 import NotificationDialog from '../utils/NotificationDialog.js';
 import Format from '../utils/Format.js';
-import reportDayStatusText, { reportWeekdayText } from '../utils/ReportDayStatus.js';
+import reportDayStatusText, { reportBreakTimeText, reportWeekdayText } from '../utils/ReportDayStatus.js';
 import renderReportWorkEntries from '../utils/ReportWorkEntries.js';
 import MonthPicker from '../utils/MonthPicker.js';
 import DatePicker from '../utils/DatePicker.js';
@@ -722,7 +722,7 @@ export default class ApprovalsView {
 					<div class="card-sub">${data.totalActualMinutes} min</div>
 				</div>
 				<div class="summary-card">
-					<div class="card-title">${I18n.t('reports.breakTime')}</div>
+					<div class="card-title">${reportBreakTimeText()}</div>
 					<div class="card-value">${Format.duration(data.totalBreakMinutes || 0)}</div>
 					<div class="card-sub">${data.totalBreakMinutes || 0} min</div>
 				</div>
@@ -764,7 +764,7 @@ export default class ApprovalsView {
 								<th>${I18n.t('common.status')}</th>
 								<th>${I18n.t('common.target')}</th>
 								<th>${I18n.t('common.actual')}</th>
-								<th>${I18n.t('reports.breakTime')}</th>
+								<th>${reportBreakTimeText()}</th>
 								<th>${I18n.t('reports.dayBalance')}</th>
 							</tr>
 						</thead>

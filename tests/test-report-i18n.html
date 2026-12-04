@@ -132,6 +132,7 @@
 				await I18n.loadBundle(language === 'de' ? 'en' : 'de');
 				const data = reportData();
 				const expectedNoWorkLabel = language === 'de' ? 'Keine Arbeit erforderlich' : 'No work required';
+				const expectedBreakLabel = language === 'de' ? 'Pausen' : 'Breaks';
 				const weekendLabel = I18n.t('calendar.weekend');
 				const noWorkLabel = I18n.t('reports.dayStatuses.NO_WORK_REQUIRED');
 				if (noWorkLabel !== expectedNoWorkLabel) {
@@ -140,6 +141,10 @@
 				const workedLabel = I18n.t('reports.dayStatuses.WORKED');
 				const missingLabel = I18n.t('reports.dayStatuses.MISSING');
 				const scheduledAbsenceLabel = I18n.t('reports.dayStatuses.SCHEDULED_ABSENCE');
+				const breakLabel = I18n.t('reports.breakTime');
+				if (breakLabel !== expectedBreakLabel) {
+					throw new Error(`${language} break-time translation: expected '${expectedBreakLabel}', got '${breakLabel}'`);
+				}
 
 				const reportsView = new ReportsView(null);
 				reportsView.resultsContainer = {};
@@ -162,6 +167,8 @@
 				}
 				data.periodState = 'APPROVED';
 				reportsView.renderMonthReport(data);
+				assertOccurrences(reportsView.resultsContainer.innerHTML, breakLabel, 2,
+					`${language} monthly report break-time labels`);
 				assertOccurrences(reportsView.resultsContainer.innerHTML, weekendLabel, 3, `${language} monthly report weekends`);
 				assertOccurrences(reportsView.resultsContainer.innerHTML, noWorkLabel, 3, `${language} monthly report other no-work dates`);
 				assertOccurrences(reportsView.resultsContainer.innerHTML, 'class="report-weekday"', 8, `${language} monthly report valid weekdays`);
@@ -200,6 +207,8 @@
 					employeeName: 'Fixture Employee'
 				});
 				assertOccurrences(approvalContainer.innerHTML, weekendLabel, 3, `${language} approval detail weekends`);
+				assertOccurrences(approvalContainer.innerHTML, breakLabel, 2,
+					`${language} approval detail break-time labels`);
 				assertOccurrences(approvalContainer.innerHTML, noWorkLabel, 3, `${language} approval detail other no-work dates`);
 				assertOccurrences(approvalContainer.innerHTML, 'class="report-weekday"', 8, `${language} approval valid weekdays`);
 				assertContains(approvalContainer.innerHTML, workedLabel, `${language} approval worked weekend`);
@@ -218,9 +227,13 @@
 				const englishBundle = I18n.bundles.get('en');
 				const previousGermanNoWorkLabel = germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 				const previousEnglishNoWorkLabel = englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+				const previousGermanBreakLabel = germanBundle.reports.breakTime;
+				const previousEnglishBreakLabel = englishBundle.reports.breakTime;
 				try {
 					delete germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 					delete englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+					delete germanBundle.reports.breakTime;
+					delete englishBundle.reports.breakTime;
 
 					const staleReportsView = new ReportsView(null);
 					staleReportsView.resultsContainer = {};
@@ -229,6 +242,8 @@
 						`${language} monthly report missing-key fallback`);
 					assertOccurrences(staleReportsView.resultsContainer.innerHTML, weekendLabel, 3,
 						`${language} monthly report weekend with missing key`);
+					assertOccurrences(staleReportsView.resultsContainer.innerHTML, expectedBreakLabel, 2,
+						`${language} monthly report break-time missing-key fallback`);
 
 					const staleApprovalsView = new ApprovalsView(null);
 					const staleApprovalContainer = {};
@@ -241,14 +256,18 @@
 						`${language} approval detail missing-key fallback`);
 					assertOccurrences(staleApprovalContainer.innerHTML, weekendLabel, 3,
 						`${language} approval detail weekend with missing key`);
+					assertOccurrences(staleApprovalContainer.innerHTML, expectedBreakLabel, 2,
+						`${language} approval detail break-time missing-key fallback`);
 				} finally {
 					germanBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousGermanNoWorkLabel;
 					englishBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousEnglishNoWorkLabel;
+					germanBundle.reports.breakTime = previousGermanBreakLabel;
+					englishBundle.reports.breakTime = previousEnglishBreakLabel;
 				}
 			}
 
 			results.dataset.status = 'passed';
-			results.textContent = 'PASS: translated statuses, missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
+			results.textContent = 'PASS: translated statuses, break labels and missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
 		} catch (error) {
 			results.dataset.status = 'failed';
 			results.textContent = `FAIL: ${error.stack || error.message}`;
