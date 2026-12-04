@@ -69,7 +69,8 @@ public class CsvExportHelper {
 	public static String exportMonthReportToCsv(MonthSummary summary, String periodState, Resource employee) {
 		StringBuilder sb = new StringBuilder();
 		sb.append(UTF8_BOM);
-		appendCsvRow(sb, "Date", "Status", "Target", "Actual", "BreakTime", "Balance");
+		appendCsvRow(sb, "Date", "Status", "WorkStart", "WorkEnd", "WorkDuration", "WorkingLocation", "Source",
+				"Modified", "OnCall", "CreatedBy", "Target", "Actual", "BreakTime", "Balance");
 
 		if (summary == null || summary.daySummaries() == null)
 			return sb.toString();
@@ -83,21 +84,35 @@ public class CsvExportHelper {
 				for (WorkEntryRange entry : day.workEntries()) {
 					if (entry == null)
 						continue;
-					appendMonthReportRow(sb, day, formatMonthDayStatus(day, employee, entry), firstEntry);
+					appendMonthReportRow(sb, day, formatMonthDayStatus(day), entry, employee, firstEntry);
 					firstEntry = false;
 				}
 			}
 			if (firstEntry)
-				appendMonthReportRow(sb, day, formatMonthDayStatus(day), true);
+				appendMonthReportRow(sb, day, formatMonthDayStatus(day), null, employee, true);
 		}
 
 		return sb.toString();
 	}
 
-	private static void appendMonthReportRow(StringBuilder sb, DaySummary day, String status, boolean includeDailyTotals) {
+	private static void appendMonthReportRow(StringBuilder sb, DaySummary day, String status, WorkEntryRange entry,
+			Resource employee, boolean includeDailyTotals) {
+		String employeeId = employee != null ? employee.getId() : null;
+		String employeeName = employee != null ? employee.getName() : null;
+		WorkingLocation location = entry != null && entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
+		String createdBy = entry != null && entry.createdBy() != null && !entry.createdBy().isBlank()
+				&& !entry.createdBy().equals(employeeId) && !entry.createdBy().equals(employeeName) ? entry.createdBy() : "";
 		appendCsvRow(sb,
 				day.date() != null ? day.date().format(DATE_FORMATTER) : "",
 				status,
+				entry != null && entry.start() != null ? entry.start() : "",
+				entry != null && entry.end() != null ? entry.end() : "",
+				entry != null ? formatDuration(entry.durationMinutes()) : "",
+				entry != null && location != null ? location.name() : "",
+				entry != null && entry.source() != null ? entry.source() : "",
+				entry != null ? entry.modified() : "",
+				entry != null ? entry.isOnCall() : "",
+				createdBy,
 				includeDailyTotals ? formatDuration(day.targetMinutes()) : "",
 				includeDailyTotals ? formatDuration(day.actualMinutes()) : "",
 				includeDailyTotals ? formatDuration(day.getBreakMinutes()) : "",
@@ -110,34 +125,6 @@ public class CsvExportHelper {
 			reportStatus = ReportDayStatus.classify(day.date(), LocalDate.now(), day.targetMinutes(),
 					day.actualMinutes(), day.holidayMinutes(), day.getApprovedAbsenceMinutes());
 		return reportStatus != null ? reportStatus.name() : (day.stateLabel() != null ? day.stateLabel() : "");
-}
-
-	private static String formatMonthDayStatus(DaySummary day, Resource employee, WorkEntryRange entry) {
-		String status = formatMonthDayStatus(day);
-		StringBuilder formatted = new StringBuilder(status);
-		if (!status.isEmpty())
-			formatted.append(": ");
-		String employeeId = employee != null ? employee.getId() : null;
-		String employeeName = employee != null ? employee.getName() : null;
-		formatted.append(entry.start()).append("-").append(entry.end())
-				.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
-		WorkingLocation location = entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
-		if (location != null)
-			formatted.append(" - ").append(location.name());
-
-		List<String> details = new ArrayList<>();
-		if (entry.source() != null && !entry.source().isBlank())
-			details.add(entry.source());
-		if (entry.modified())
-			details.add("Modified");
-		if (entry.isOnCall())
-			details.add("On-call");
-		if (entry.createdBy() != null && !entry.createdBy().isBlank()
-				&& !entry.createdBy().equals(employeeId) && !entry.createdBy().equals(employeeName))
-			details.add("Created by: " + entry.createdBy());
-		if (!details.isEmpty())
-			formatted.append(" [").append(String.join(", ", details)).append("]");
-		return formatted.toString();
 	}
 
 	private static void appendDayFields(List<Object> row, DaySummary day) {

@@ -84,33 +84,52 @@ public class CsvExportHelperTest {
 
 		List<List<String>> rows = parseCsv(CsvExportHelper.exportMonthReportToCsv(summary, "APPROVED", employee));
 		assertEquals(5, rows.size());
-		assertEquals(List.of("Date", "Status", "Target", "Actual", "BreakTime", "Balance"), rows.getFirst());
+		assertEquals(List.of("Date", "Status", "WorkStart", "WorkEnd", "WorkDuration", "WorkingLocation", "Source",
+				"Modified", "OnCall", "CreatedBy", "Target", "Actual", "BreakTime", "Balance"), rows.getFirst());
 		Map<String, Integer> columns = columns(rows.getFirst());
 		assertRectangular(rows, columns.size());
 		assertEquals("2026-03-02", value(rows.get(1), columns, "Date"));
-		assertEquals("WORKED", value(rows.get(1), columns, "Status").split(":", 2)[0]);
-		assertTrue(value(rows.get(1), columns, "Status").contains("09:00-12:00 (03:00) - OFFICE"));
-		assertFalse(value(rows.get(1), columns, "Status").contains("12:30-16:00"));
-		assertTrue(value(rows.get(1), columns, "Status").contains("MANUAL, CORRECTED"));
-		assertTrue(value(rows.get(1), columns, "Status").contains("Modified"));
-		assertTrue(value(rows.get(1), columns, "Status").contains("On-call"));
-		assertTrue(value(rows.get(1), columns, "Status").contains("Created by: supervisor,one"));
+		assertEquals("WORKED", value(rows.get(1), columns, "Status"));
+		assertEquals("09:00", value(rows.get(1), columns, "WorkStart"));
+		assertEquals("12:00", value(rows.get(1), columns, "WorkEnd"));
+		assertEquals("03:00", value(rows.get(1), columns, "WorkDuration"));
+		assertEquals("OFFICE", value(rows.get(1), columns, "WorkingLocation"));
+		assertEquals("MANUAL, CORRECTED", value(rows.get(1), columns, "Source"));
+		assertEquals("true", value(rows.get(1), columns, "Modified"));
+		assertEquals("true", value(rows.get(1), columns, "OnCall"));
+		assertEquals("supervisor,one", value(rows.get(1), columns, "CreatedBy"));
 		assertEquals("08:00", value(rows.get(1), columns, "Target"));
 		assertEquals("06:30", value(rows.get(1), columns, "Actual"));
 		assertEquals("00:30", value(rows.get(1), columns, "BreakTime"));
 		assertEquals("-01:15", value(rows.get(1), columns, "Balance"));
 		assertEquals("2026-03-02", value(rows.get(2), columns, "Date"));
-		assertTrue(value(rows.get(2), columns, "Status").contains("12:30-16:00 (03:30) - REMOTE [TIMER]"));
-		assertEquals("WORKED", value(rows.get(2), columns, "Status").split(":", 2)[0]);
+		assertEquals("WORKED", value(rows.get(2), columns, "Status"));
+		assertEquals("12:30", value(rows.get(2), columns, "WorkStart"));
+		assertEquals("16:00", value(rows.get(2), columns, "WorkEnd"));
+		assertEquals("03:30", value(rows.get(2), columns, "WorkDuration"));
+		assertEquals("REMOTE", value(rows.get(2), columns, "WorkingLocation"));
+		assertEquals("TIMER", value(rows.get(2), columns, "Source"));
+		assertEquals("false", value(rows.get(2), columns, "Modified"));
+		assertEquals("false", value(rows.get(2), columns, "OnCall"));
+		assertEquals("", value(rows.get(2), columns, "CreatedBy"));
 		assertEquals("", value(rows.get(2), columns, "Target"));
 		assertEquals("", value(rows.get(2), columns, "Actual"));
 		assertEquals("", value(rows.get(2), columns, "BreakTime"));
 		assertEquals("", value(rows.get(2), columns, "Balance"));
 		assertEquals("2026-03-02", value(rows.get(3), columns, "Date"));
-		assertTrue(value(rows.get(3), columns, "Status").contains("16:15-17:15 (01:00) - OFFICE [MANUAL]"));
+		assertEquals("16:15", value(rows.get(3), columns, "WorkStart"));
+		assertEquals("17:15", value(rows.get(3), columns, "WorkEnd"));
+		assertEquals("01:00", value(rows.get(3), columns, "WorkDuration"));
+		assertEquals("OFFICE", value(rows.get(3), columns, "WorkingLocation"));
+		assertEquals("MANUAL", value(rows.get(3), columns, "Source"));
 		assertEquals("", value(rows.get(3), columns, "Target"));
 		assertEquals("2026-03-03", value(rows.get(4), columns, "Date"));
-		assertTrue(value(rows.get(4), columns, "Status").startsWith("NO_WORK_REQUIRED"));
+		assertEquals("NO_WORK_REQUIRED", value(rows.get(4), columns, "Status"));
+		assertEquals("", value(rows.get(4), columns, "WorkStart"));
+		assertEquals("", value(rows.get(4), columns, "WorkEnd"));
+		assertEquals("", value(rows.get(4), columns, "WorkDuration"));
+		assertEquals("", value(rows.get(4), columns, "WorkingLocation"));
+		assertEquals("", value(rows.get(4), columns, "Source"));
 		assertEquals("00:00", value(rows.get(4), columns, "BreakTime"));
 		assertEquals("00:00", value(rows.get(4), columns, "Balance"));
 	}
@@ -130,7 +149,8 @@ public class CsvExportHelperTest {
 	@Test
 	public void shouldExportOnlyHeaderWhenMonthSummaryIsNull() {
 		List<List<String>> rows = parseCsv(CsvExportHelper.exportMonthReportToCsv(null, null, null));
-		assertEquals(List.of(List.of("Date", "Status", "Target", "Actual", "BreakTime", "Balance")), rows);
+		assertEquals(List.of(List.of("Date", "Status", "WorkStart", "WorkEnd", "WorkDuration", "WorkingLocation", "Source",
+				"Modified", "OnCall", "CreatedBy", "Target", "Actual", "BreakTime", "Balance")), rows);
 	}
 
 	private static DaySummary day(LocalDate date, int targetMinutes, int actualMinutes, List<WorkEntryRange> workEntries,

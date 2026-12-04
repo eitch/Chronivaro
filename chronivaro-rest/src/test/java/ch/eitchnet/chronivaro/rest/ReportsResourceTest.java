@@ -333,7 +333,7 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			String csvStr = resCsv.readEntity(String.class);
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM));
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM +
-					"Date,Status,Target,Actual,BreakTime,Balance"));
+					"Date,Status,WorkStart,WorkEnd,WorkDuration,WorkingLocation,Source,Modified,OnCall,CreatedBy,Target,Actual,BreakTime,Balance"));
 			assertFalse(csvStr.contains("EmployeeId"));
 			assertFalse(csvStr.contains("TotalBreakMinutes"));
 			assertFalse(csvStr.contains("WorkEntryId"));
@@ -342,8 +342,8 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			java.util.List<String> workDayRows = java.util.Arrays.stream(rows).skip(1)
 					.filter(row -> row.startsWith("2026-08-03,")).toList();
 			assertEquals(2, workDayRows.size());
-			assertTrue(workDayRows.stream().anyMatch(row -> row.contains("08:00-12:00")));
-			assertTrue(workDayRows.stream().anyMatch(row -> row.contains("13:00-18:00")));
+			assertTrue(workDayRows.stream().anyMatch(row -> row.startsWith("2026-08-03,WORKED,08:00,12:00,04:00,")));
+			assertTrue(workDayRows.stream().anyMatch(row -> row.startsWith("2026-08-03,WORKED,13:00,18:00,05:00,")));
 			assertFalse(csvStr.contains("we-report-"));
 		}
 	}
