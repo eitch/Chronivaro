@@ -79,6 +79,7 @@ public class MonthSummaryService
 
 		Resource employee = ChronivaroModelHelper.getEmployee(tx, employeeId);
 		ZoneId zone = ChronivaroModelHelper.getEmployeeTimezone(employee);
+		LocalDate today = LocalDate.now(zone);
 
 		for (int day = 1; day <= yearMonth.lengthOfMonth(); day++) {
 			LocalDate date = yearMonth.atDay(day);
@@ -120,11 +121,16 @@ public class MonthSummaryService
 					String createdBy = entry.hasParameter(PARAM_CREATED_BY) ? entry.getString(PARAM_CREATED_BY) : null;
 					boolean modified = getVersion(entry) > 0;
 					boolean isOnCall = entry.hasParameter(PARAM_IS_ON_CALL) && entry.getBoolean(PARAM_IS_ON_CALL);
+					WorkingLocation entryLocation = entry.hasParameter(PARAM_WORKING_LOCATION)
+							? WorkingLocation.fromValue(entry.getString(PARAM_WORKING_LOCATION)) : null;
+					if (workingLocation == null)
+						workingLocation = entryLocation;
 					if (isOnCall) {
 						totalOnCall += duration;
 					}
 					ranges.add(new WorkEntryRange(entry.getId(), effectiveStart.format(timeFormatter),
-							isActive ? "..." : effectiveEnd.format(timeFormatter), duration, source, createdBy, modified, isOnCall));
+							isActive ? "..." : effectiveEnd.format(timeFormatter), duration, source, createdBy, modified,
+							isOnCall, entryLocation));
 					if (lastEnd != null && start.isAfter(lastEnd)) {
 						int breakDuration = (int) java.time.Duration.between(lastEnd, start).toMinutes();
 						if (breakDuration > 0) {
@@ -133,12 +139,6 @@ public class MonthSummaryService
 						}
 					}
 					lastEnd = end;
-				}
-				if (workingLocation == null && entry.hasParameter(PARAM_WORKING_LOCATION)) {
-					try {
-						workingLocation = WorkingLocation.valueOf(entry.getString(PARAM_WORKING_LOCATION));
-					} catch (Exception ignored) {
-					}
 				}
 			}
 
@@ -149,16 +149,18 @@ public class MonthSummaryService
 			totalVacationAbsence += breakdown.vacationMinutes();
 			totalHoliday += holiday;
 
+			ReportDayStatus reportStatus = ReportDayStatus.classify(date, today, target, actual, holiday,
+					breakdown.totalAllMinutes());
+			boolean isOff = reportStatus == ReportDayStatus.NO_WORK_REQUIRED;
 			daySummaries.add(
-					new DaySummary(date, state, state.getLabel(), target, actual, holiday, creditedAbsence, target == 0,
-							workingLocation, ranges, breaks));
+					new DaySummary(date, state, state.getLabel(), target, actual, holiday, creditedAbsence, isOff,
+							workingLocation, ranges, breaks, null, breakdown.unpaidMinutes(), reportStatus));
 		}
 
 		int totalCreditedAbsence = totalPaidAbsence + totalVacationAbsence;
 		int initialBalance = calculateInitialBalance(tx, employeeId, yearMonth);
 		int manualCorrections = 0;
 
-		LocalDate today = LocalDate.now(zone);
 		YearMonth currentYearMonth = YearMonth.from(today);
 
 		int targetMinutesToDate;

@@ -2506,6 +2506,19 @@ tr.inactive-row:hover {
     color: var(--text-muted);
 }
 
+.row-off td {
+    background-color: #f1f3f5;
+    color: var(--text-muted);
+}
+
+.month-work-entry + .month-work-entry {
+    margin-top: 0.2rem;
+}
+
+.report-day-status {
+    white-space: nowrap;
+}
+
 .empty-cell {
     text-align: center;
     padding: 2rem !important;

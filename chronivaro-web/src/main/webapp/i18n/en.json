@@ -452,6 +452,15 @@
     "totalTarget": "Total Target",
     "periodBalance": "Period Balance",
     "dailyBreakdown": "Daily Breakdown",
+    "breakTime": "Breaks",
+    "dayStatuses": {
+      "WORKED": "Worked",
+      "WORKED_WITH_ABSENCE": "Worked + scheduled absence",
+      "SCHEDULED_ABSENCE": "Scheduled absence",
+      "MISSING": "Missing work",
+      "PENDING": "Pending",
+      "NO_WORK_REQUIRED": "No work required"
+    },
     "intervals": "Work Intervals",
     "vacationSummary": "Vacation Summary",
     "teamSummary": "Team Summary",

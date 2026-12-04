@@ -37,6 +37,7 @@ public class PdfExportHelper {
 	private static final Color COLOR_SECONDARY = new Color(71, 85, 105);   // #475569 Slate Grey
 	private static final Color COLOR_HEADER_BG = new Color(241, 245, 249); // #F1F5F9 Light Grey
 	private static final Color COLOR_ALT_ROW = new Color(248, 250, 252);   // #F8FAFC Very Light Grey
+	private static final Color COLOR_NON_WORKING = new Color(229, 231, 235); // #E5E7EB
 	private static final Color COLOR_BORDER = new Color(203, 213, 225);    // #CBD5E1 Border Slate
 	private static final Color COLOR_TEXT = new Color(30, 41, 59);         // #1E293B Text
 	private static final Color COLOR_NEGATIVE = new Color(185, 28, 28);    // #B91C1C Dark Red
@@ -178,7 +179,7 @@ public class PdfExportHelper {
 				addKpiCell(kpiTable, i18n.periodVariance, formatDuration(summary.getPeriodBalance()), summary.getPeriodBalance() < 0);
 				addKpiCell(kpiTable, i18n.manualCorrections, formatDuration(summary.manualCorrectionsMinutes()), summary.manualCorrectionsMinutes() < 0);
 				addKpiCell(kpiTable, i18n.closingBalance, formatDuration(summary.getEndBalance()), summary.getEndBalance() < 0);
-				addKpiCell(kpiTable, i18n.periodState, stateStr, false);
+				addKpiCell(kpiTable, i18n.breaks, formatDuration(summary.getTotalBreakMinutes()), false);
 
 				document.add(kpiTable);
 			}
@@ -189,34 +190,40 @@ public class PdfExportHelper {
 			tableHeading.setSpacingAfter(4f);
 			document.add(tableHeading);
 
-			PdfPTable dayTable = new PdfPTable(9);
+			PdfPTable dayTable = new PdfPTable(7);
 			dayTable.setWidthPercentage(100);
-			dayTable.setWidths(new float[]{14, 10, 11, 11, 11, 11, 12, 10, 10});
+			dayTable.setWidths(new float[]{13, 7, 42, 9, 9, 8, 12});
 			dayTable.setHeaderRows(1);
 			dayTable.setSpacingAfter(8f);
 
 			addTh(dayTable, i18n.date, Element.ALIGN_LEFT);
 			addTh(dayTable, i18n.day, Element.ALIGN_CENTER);
+			addTh(dayTable, i18n.status, Element.ALIGN_CENTER);
 			addTh(dayTable, i18n.target, Element.ALIGN_RIGHT);
 			addTh(dayTable, i18n.actual, Element.ALIGN_RIGHT);
-			addTh(dayTable, i18n.holiday, Element.ALIGN_RIGHT);
-			addTh(dayTable, i18n.absence, Element.ALIGN_RIGHT);
+			addTh(dayTable, i18n.breaks, Element.ALIGN_RIGHT);
 			addTh(dayTable, i18n.balance, Element.ALIGN_RIGHT);
-			addTh(dayTable, i18n.status, Element.ALIGN_CENTER);
-			addTh(dayTable, i18n.workingLocation, Element.ALIGN_CENTER);
 
 			if (summary != null && summary.daySummaries() != null) {
 				int rowIdx = 0;
 				for (DaySummary day : summary.daySummaries()) {
-					Color bg = rowIdx % 2 == 1 ? COLOR_ALT_ROW : Color.WHITE;
+					ReportDayStatus status = day.reportStatus() != null ? day.reportStatus() :
+							ReportDayStatus.classify(day.date(), LocalDate.now(), day.targetMinutes(), day.actualMinutes(),
+									day.holidayMinutes(), day.getApprovedAbsenceMinutes());
+					boolean noWorkRequired = status == ReportDayStatus.NO_WORK_REQUIRED;
+					Color bg = noWorkRequired ? COLOR_NON_WORKING : (rowIdx % 2 == 1 ? COLOR_ALT_ROW : Color.WHITE);
 					String dayOfWeek = getDayOfWeekShort(day.date(), language);
+					String dayDetails = getReportDayStatusLabel(status, i18n);
+					String workBlocks = formatWorkBlocks(day, i18n);
+					if (!workBlocks.isEmpty())
+						dayDetails += "\n" + workBlocks;
 
 					addTd(dayTable, day.date().toString(), Element.ALIGN_LEFT, bg);
 					addTd(dayTable, dayOfWeek, Element.ALIGN_CENTER, bg);
+					addTdMultiline(dayTable, dayDetails, Element.ALIGN_LEFT, bg);
 					addTd(dayTable, formatDuration(day.targetMinutes()), Element.ALIGN_RIGHT, bg);
 					addTd(dayTable, formatDuration(day.actualMinutes()), Element.ALIGN_RIGHT, bg);
-					addTd(dayTable, formatDuration(day.holidayMinutes()), Element.ALIGN_RIGHT, bg);
-					addTd(dayTable, formatDuration(day.absenceMinutes()), Element.ALIGN_RIGHT, bg);
+					addTd(dayTable, formatDuration(day.getBreakMinutes()), Element.ALIGN_RIGHT, bg);
 
 					int bal = day.getBalance();
 					String balStr = formatDuration(bal);
@@ -228,25 +235,20 @@ public class PdfExportHelper {
 						addTd(dayTable, balStr, Element.ALIGN_RIGHT, bg);
 					}
 
-					addTd(dayTable, day.stateLabel() != null ? day.stateLabel() : "", Element.ALIGN_CENTER, bg);
-					addTd(dayTable, day.workingLocation() != null ? day.workingLocation().name() : "-", Element.ALIGN_CENTER, bg);
-
 					rowIdx++;
 				}
 
 				// Total Row
 				addTdCustom(dayTable, i18n.total, Element.ALIGN_LEFT, COLOR_HEADER_BG, FONT_TD_BOLD);
 				addTdCustom(dayTable, "", Element.ALIGN_CENTER, COLOR_HEADER_BG, FONT_TD_BOLD);
+				addTdCustom(dayTable, "", Element.ALIGN_CENTER, COLOR_HEADER_BG, FONT_TD_BOLD);
 				addTdCustom(dayTable, formatDuration(summary.totalTargetMinutes()), Element.ALIGN_RIGHT, COLOR_HEADER_BG, FONT_TD_BOLD);
 				addTdCustom(dayTable, formatDuration(summary.totalActualMinutes()), Element.ALIGN_RIGHT, COLOR_HEADER_BG, FONT_TD_BOLD);
-				addTdCustom(dayTable, formatDuration(summary.totalHolidayMinutes()), Element.ALIGN_RIGHT, COLOR_HEADER_BG, FONT_TD_BOLD);
-				addTdCustom(dayTable, formatDuration(summary.totalAbsenceMinutes()), Element.ALIGN_RIGHT, COLOR_HEADER_BG, FONT_TD_BOLD);
+				addTdCustom(dayTable, formatDuration(summary.getTotalBreakMinutes()), Element.ALIGN_RIGHT, COLOR_HEADER_BG, FONT_TD_BOLD);
 
 				int periodBal = summary.getPeriodBalance();
 				Font balFont = periodBal < 0 ? FONT_TD_NEG : FONT_TD_BOLD;
 				addTdCustom(dayTable, formatDuration(periodBal), Element.ALIGN_RIGHT, COLOR_HEADER_BG, balFont);
-				addTdCustom(dayTable, "", Element.ALIGN_CENTER, COLOR_HEADER_BG, FONT_TD_BOLD);
-				addTdCustom(dayTable, "", Element.ALIGN_CENTER, COLOR_HEADER_BG, FONT_TD_BOLD);
 			}
 
 			document.add(dayTable);
@@ -756,6 +758,58 @@ public class PdfExportHelper {
 		addTdCustom(table, text, align, bg, FONT_TD);
 	}
 
+	private static void addTdMultiline(PdfPTable table, String text, int align, Color bg) {
+		PdfPCell cell = new PdfPCell();
+		cell.setBorder(Rectangle.BOX);
+		cell.setBorderColor(COLOR_BORDER);
+		cell.setBackgroundColor(bg != null ? bg : Color.WHITE);
+		cell.setHorizontalAlignment(align);
+		cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+		cell.setPadding(4.5f);
+		for (String line : text.split("\\n"))
+			cell.addElement(new Paragraph(line, FONT_TD));
+		table.addCell(cell);
+	}
+
+	private static String formatWorkBlocks(DaySummary day, I18nTexts texts) {
+		if (day.workEntries() == null || day.workEntries().isEmpty())
+			return "";
+
+		StringBuilder formatted = new StringBuilder();
+		for (WorkEntryRange entry : day.workEntries()) {
+			if (formatted.length() > 0)
+				formatted.append('\n');
+			WorkingLocation location = entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
+			formatted.append(entry.start()).append("-").append(entry.end())
+					.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
+			if (location != null)
+				formatted.append(" - ").append(getWorkingLocationLabel(location, texts));
+		}
+		return formatted.toString();
+	}
+
+	private static String getWorkingLocationLabel(WorkingLocation location, I18nTexts texts) {
+		return switch (location) {
+			case OFFICE -> texts.office;
+			case HOME_OFFICE -> texts.homeOffice;
+			case FIELD -> texts.field;
+			case REMOTE -> texts.remote;
+		};
+	}
+
+	private static String getReportDayStatusLabel(ReportDayStatus status, I18nTexts texts) {
+		if (status == null)
+			return "";
+		return switch (status) {
+			case WORKED -> texts.worked;
+			case WORKED_WITH_ABSENCE -> texts.workedWithAbsence;
+			case SCHEDULED_ABSENCE -> texts.scheduledAbsence;
+			case MISSING -> texts.missing;
+			case PENDING -> texts.pending;
+			case NO_WORK_REQUIRED -> texts.noWorkRequired;
+		};
+	}
+
 	private static void addTdCustom(PdfPTable table, String text, int align, Color bg, Font font) {
 		PdfPCell cell = new PdfPCell(new Phrase(text != null ? text : "", font));
 		cell.setBorder(Rectangle.BOX);
@@ -910,6 +964,18 @@ public class PdfExportHelper {
 		public String dailyBreakdown;
 		public String date;
 		public String day;
+		public String workBlocks;
+		public String breaks;
+		public String worked;
+		public String workedWithAbsence;
+		public String scheduledAbsence;
+		public String missing;
+		public String pending;
+		public String noWorkRequired;
+		public String office;
+		public String homeOffice;
+		public String field;
+		public String remote;
 		public String target;
 		public String actual;
 		public String holiday;
@@ -986,6 +1052,18 @@ public class PdfExportHelper {
 			texts.dailyBreakdown = "Daily Breakdown";
 			texts.date = "Date";
 			texts.day = "Day";
+			texts.workBlocks = "Work blocks";
+			texts.breaks = "Breaks";
+			texts.worked = "Worked";
+			texts.workedWithAbsence = "Worked + scheduled absence";
+			texts.scheduledAbsence = "Scheduled absence";
+			texts.missing = "Forgot to work";
+			texts.pending = "Pending";
+			texts.noWorkRequired = "No work required";
+			texts.office = "Office";
+			texts.homeOffice = "Home office";
+			texts.field = "Field";
+			texts.remote = "Remote";
 			texts.target = "Target";
 			texts.actual = "Actual";
 			texts.holiday = "Holiday";
@@ -1056,6 +1134,18 @@ public class PdfExportHelper {
 			texts.dailyBreakdown = "Tagesübersicht";
 			texts.date = "Datum";
 			texts.day = "Tag";
+			texts.workBlocks = "Arbeitsblöcke";
+			texts.breaks = "Pausen";
+			texts.worked = "Gearbeitet";
+			texts.workedWithAbsence = "Gearbeitet + geplante Abwesenheit";
+			texts.scheduledAbsence = "Geplante Abwesenheit";
+			texts.missing = "Arbeitszeit vergessen";
+			texts.pending = "Noch offen";
+			texts.noWorkRequired = "Keine Arbeit erforderlich";
+			texts.office = "Büro";
+			texts.homeOffice = "Homeoffice";
+			texts.field = "Auswärts";
+			texts.remote = "Remote";
 			texts.target = "Soll";
 			texts.actual = "Ist";
 			texts.holiday = "Feiertag";

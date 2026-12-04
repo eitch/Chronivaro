@@ -62,8 +62,11 @@ public class PdfExportHelperTest {
 				504, 480, 0, 0,
 				false,
 				WorkingLocation.OFFICE,
-				List.of(),
-				List.of()
+				List.of(
+						new WorkEntryRange("office", "08:00", "12:00", 240, null, null, false, false, WorkingLocation.OFFICE),
+						new WorkEntryRange("home", "13:00", "17:00", 240, null, null, false, false, WorkingLocation.HOME_OFFICE)
+				),
+				List.of(new BreakRange("12:00", "13:00", 60))
 		));
 		days.add(new DaySummary(
 				LocalDate.of(2026, 8, 4),
@@ -121,6 +124,13 @@ public class PdfExportHelperTest {
 		assertTrue(text.contains("Zusammenfassung"));
 		assertTrue(text.contains("Sollzeit"));
 		assertTrue(text.contains("Istzeit"));
+		assertTrue(text.contains("01:00"));
+		assertTrue(text.contains("Keine Arbeit erforderlich"));
+		assertTrue(text.contains("08:00-12:00"));
+		assertTrue(text.contains("13:00-17:00"));
+		assertTrue(text.contains("Büro"));
+		assertTrue(text.contains("Homeoffice"));
+		assertFalse(text.contains("Arbeitsblöcke"));
 		reader.close();
 	}
 

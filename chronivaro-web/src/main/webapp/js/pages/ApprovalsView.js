@@ -678,19 +678,22 @@ export default class ApprovalsView {
 
 		let daysHtml = '';
 		if (!data.daySummaries || data.daySummaries.length === 0) {
-			daysHtml = `<tr><td colspan="9" class="empty-cell">${I18n.t('periods.noDailyRecords')}</td></tr>`;
+			daysHtml = `<tr><td colspan="6" class="empty-cell">${I18n.t('periods.noDailyRecords')}</td></tr>`;
 		} else {
 			daysHtml = data.daySummaries.map(day => {
 				const dayBalClass = day.balance > 0 ? 'positive' : (day.balance < 0 ? 'negative' : 'neutral');
 				const dayBalSign = day.balance > 0 ? '+' : '';
-				const isWeekend = day.isOff && day.targetMinutes === 0;
-				const dayStateText = I18n.t(`enums.dayState.${day.state}`, {}, day.stateLabel || day.state);
-				const locText = day.workingLocation ? I18n.t(`enums.workingLocation.${day.workingLocation}`, {}, day.workingLocation) : '-';
+				const hasWork = day.actualMinutes > 0;
+				const hasAbsence = day.approvedAbsenceMinutes > 0 || day.absenceMinutes > 0;
+				const dayStatus = day.reportStatus || (hasWork && hasAbsence ? 'WORKED_WITH_ABSENCE' : (hasWork ? 'WORKED' : (day.isOff ? 'NO_WORK_REQUIRED' : (hasAbsence ? 'SCHEDULED_ABSENCE' : 'MISSING'))));
+				const dayStatusText = I18n.t(`reports.dayStatuses.${dayStatus}`, {}, dayStatus);
 
-				let entriesSummary = '-';
+				let entriesSummary = '';
 				if (day.workEntries && day.workEntries.length > 0) {
 					entriesSummary = day.workEntries.map(e => {
-						let tag = `${e.start}-${e.end} (${Format.duration(e.durationMinutes)})`;
+						const location = e.workingLocation || day.workingLocation;
+						const locationText = location ? I18n.t(`enums.workingLocation.${location}`, {}, location) : '-';
+						let tag = `${e.start}-${e.end} (${Format.duration(e.durationMinutes)}) · ${locationText}`;
 						const badges = [];
 						if (e.source === 'MANUAL') badges.push(I18n.t('times.manualBadge'));
 						if (e.modified) badges.push(I18n.t('times.modifiedBadge'));
@@ -702,20 +705,20 @@ export default class ApprovalsView {
 							tag += ` (${I18n.t('times.createdBy', { user: e.createdBy })})`;
 						}
 						return tag;
-					}).join(', ');
+					}).map(entry => `<div class="month-work-entry">${entry}</div>`).join('');
 				}
+				const breakMinutes = day.breakMinutes ?? (day.breaks || []).reduce((total, item) => total + (item.durationMinutes || 0), 0);
+				const isOff = dayStatus === 'NO_WORK_REQUIRED';
+				const workDetails = entriesSummary ? `<div class="month-work-entries">${entriesSummary}</div>` : '';
 
 				return `
-					<tr class="${isWeekend ? 'row-off' : ''}">
+					<tr class="${isOff ? 'row-off' : ''}">
 						<td><strong>${day.date}</strong></td>
+						<td><span class="status-badge report-day-status status-${dayStatus.toLowerCase()}">${dayStatusText}</span>${workDetails}</td>
 						<td>${Format.duration(day.targetMinutes)}</td>
 						<td>${Format.duration(day.actualMinutes)}</td>
-						<td>${day.holidayMinutes > 0 ? Format.duration(day.holidayMinutes) : '-'}</td>
-						<td>${day.absenceMinutes > 0 ? Format.duration(day.absenceMinutes) : '-'}</td>
+						<td>${Format.duration(breakMinutes)}</td>
 						<td class="${dayBalClass}"><strong>${dayBalSign}${Format.duration(day.balance)}</strong></td>
-						<td><small>${locText}</small></td>
-						<td><small>${entriesSummary}</small></td>
-						<td><span class="status-badge state-${(day.state || 'OPEN').toLowerCase()}">${dayStateText}</span></td>
 					</tr>
 				`;
 			}).join('');
@@ -733,6 +736,11 @@ export default class ApprovalsView {
 					<div class="card-title">${I18n.t('times.actualTime')}</div>
 					<div class="card-value">${Format.duration(data.totalActualMinutes)}</div>
 					<div class="card-sub">${data.totalActualMinutes} min</div>
+				</div>
+				<div class="summary-card">
+					<div class="card-title">${I18n.t('reports.breakTime')}</div>
+					<div class="card-value">${Format.duration(data.totalBreakMinutes || 0)}</div>
+					<div class="card-sub">${data.totalBreakMinutes || 0} min</div>
 				</div>
 				<div class="summary-card">
 					<div class="card-title">${I18n.t('periods.holidayHours')}</div>
@@ -769,14 +777,11 @@ export default class ApprovalsView {
 						<thead>
 							<tr>
 								<th>${I18n.t('common.date')}</th>
+								<th>${I18n.t('common.status')}</th>
 								<th>${I18n.t('common.target')}</th>
 								<th>${I18n.t('common.actual')}</th>
-								<th>${I18n.t('periods.holiday')}</th>
-								<th>${I18n.t('periods.absence')}</th>
+								<th>${I18n.t('reports.breakTime')}</th>
 								<th>${I18n.t('reports.dayBalance')}</th>
-								<th>${I18n.t('common.location')}</th>
-								<th>${I18n.t('reports.workBlocks')}</th>
-								<th>${I18n.t('common.status')}</th>
 							</tr>
 						</thead>
 						<tbody>

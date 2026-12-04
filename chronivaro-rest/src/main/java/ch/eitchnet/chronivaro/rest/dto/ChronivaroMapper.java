@@ -109,13 +109,15 @@ public class ChronivaroMapper {
 				summary.getBalance(), summary.getOnCallMinutes(), summary.workingLocation(), summary
 				.workEntries()
 				.stream()
-				.map(e -> new WorkEntryRangeDto(e.id(), e.start(), e.end(), e.durationMinutes(), e.source(), e.createdBy(), e.modified(), e.isOnCall()))
+				.map(e -> new WorkEntryRangeDto(e.id(), e.start(), e.end(), e.durationMinutes(), e.source(), e.createdBy(),
+						e.modified(), e.isOnCall(), e.workingLocation()))
 				.toList(), summary
 				.breaks()
 				.stream()
 				.map(b -> new BreakRangeDto(b.start(), b.end(), b.durationMinutes()))
 				.toList(),
-				activeTimerDto);
+				activeTimerDto, summary.unpaidAbsenceMinutes(), summary.getApprovedAbsenceMinutes(),
+				summary.reportStatus(), summary.getBreakMinutes());
 	}
 
 	public static MonthSummaryDto toDto(MonthSummary summary) {
@@ -126,7 +128,7 @@ public class ChronivaroMapper {
 				summary.totalOnCallMinutes(), summary.targetMinutesToDate(), summary.actualMinutesToDate(),
 				summary.holidayMinutesToDate(), summary.absenceMinutesToDate(), summary.getBalanceToDate(),
 				summary.getEndBalanceToDate(), summary.getFullPeriodBalance(), summary.getFullEndBalance(),
-				summary.getEndBalance(),
+				summary.getEndBalance(), summary.getTotalBreakMinutes(),
 				summary.daySummaries() != null ? summary.daySummaries().stream().map(ChronivaroMapper::toDto).toList() :
 						List.of());
 	}

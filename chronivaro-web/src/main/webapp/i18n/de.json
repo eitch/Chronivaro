@@ -452,6 +452,15 @@
     "totalTarget": "Gesamt Soll",
     "periodBalance": "Periodensaldo",
     "dailyBreakdown": "Tagesaufstellung",
+    "breakTime": "Pausen",
+    "dayStatuses": {
+      "WORKED": "Gearbeitet",
+      "WORKED_WITH_ABSENCE": "Gearbeitet + geplante Abwesenheit",
+      "SCHEDULED_ABSENCE": "Geplante Abwesenheit",
+      "MISSING": "Fehlende Arbeitszeit",
+      "PENDING": "Noch offen",
+      "NO_WORK_REQUIRED": "Keine Arbeit erforderlich"
+    },
     "intervals": "Arbeitsintervalle",
     "vacationSummary": "Ferienübersicht",
     "teamSummary": "Teamübersicht",

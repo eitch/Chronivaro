@@ -88,7 +88,10 @@ administrators.
 - ✅ **Supervisor Approval Queues**: Dedicated approval inbox for team supervisors and HR managers with optimistic
   concurrency validation, team/type filters, and mandatory rejection feedback.
 - 📅 **Monthly Period Closing Workflow**: Employee period submission, calculation snapshot generation (actual vs. target
-  hours, overtime/undertime), supervisor approval, and HR/Admin period locking.
+  hours, overtime/undertime), supervisor approval, and HR/Admin period locking. In **Reports → Monthly**, select an
+  employee and month to review daily outcomes (worked, scheduled absence, missing work, or no work required); weekends
+  and holidays are greyed out, work intervals include each workplace, and daily/monthly break totals are shown. The same
+  breakdown is available to supervisors when inspecting submitted periods.
 - 📊 **Reporting & RFC 4180 CSV Export**: Personal summaries, monthly balance histories, vacation account journals, team
   performance overviews, and filtered absence reports with UTF-8 BOM encoding for Excel.
 - 👥 **Tenant Administration & Self-Service**: Comprehensive master data management for employees, employment schedules,

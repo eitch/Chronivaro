@@ -62,4 +62,10 @@ public record MonthSummary(String employeeId, YearMonth yearMonth, int totalTarg
 	public int getEndBalanceToDate() {
 		return initialBalanceMinutes + getBalanceToDate() + manualCorrectionsMinutes;
 	}
+
+	public int getTotalBreakMinutes() {
+		if (daySummaries == null || daySummaries.isEmpty())
+			return 0;
+		return daySummaries.stream().mapToInt(DaySummary::getBreakMinutes).sum();
+	}
 }

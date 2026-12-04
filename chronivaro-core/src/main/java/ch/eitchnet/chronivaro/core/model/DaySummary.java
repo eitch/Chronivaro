@@ -10,7 +10,15 @@ public record DaySummary(LocalDate date, DayState state, String stateLabel, int 
 							 int holidayMinutes, int absenceMinutes, boolean isOff, WorkingLocation workingLocation,
 							 List<WorkEntryRange> workEntries,
 							 List<BreakRange> breaks,
-							 ActiveTimer activeTimer) {
+							 ActiveTimer activeTimer, int unpaidAbsenceMinutes, ReportDayStatus reportStatus) {
+
+	public DaySummary(LocalDate date, DayState state, String stateLabel, int targetMinutes, int actualMinutes,
+			int holidayMinutes, int absenceMinutes, boolean isOff, WorkingLocation workingLocation,
+			List<WorkEntryRange> workEntries, List<BreakRange> breaks, ActiveTimer activeTimer) {
+		this(date, state, stateLabel, targetMinutes, actualMinutes, holidayMinutes, absenceMinutes, isOff,
+				workingLocation, workEntries, breaks, activeTimer, 0,
+				ReportDayStatus.classify(date, LocalDate.now(), targetMinutes, actualMinutes, holidayMinutes, absenceMinutes));
+	}
 
 	public DaySummary(LocalDate date, DayState state, String stateLabel, int targetMinutes, int actualMinutes,
 					  int holidayMinutes, int absenceMinutes, boolean isOff, WorkingLocation workingLocation,
@@ -22,6 +30,16 @@ public record DaySummary(LocalDate date, DayState state, String stateLabel, int 
 
 	public int getBalance() {
 		return actualMinutes + holidayMinutes + absenceMinutes - targetMinutes;
+	}
+
+	public int getApprovedAbsenceMinutes() {
+		return absenceMinutes + unpaidAbsenceMinutes;
+	}
+
+	public int getBreakMinutes() {
+		if (breaks == null || breaks.isEmpty())
+			return 0;
+		return breaks.stream().mapToInt(BreakRange::durationMinutes).sum();
 	}
 
 	public int getOnCallMinutes() {

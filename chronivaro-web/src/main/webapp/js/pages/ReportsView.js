@@ -920,27 +920,35 @@ export default class ReportsView {
 
 		let daysHtml = '';
 		if (!data.daySummaries || data.daySummaries.length === 0) {
-			daysHtml = `<tr><td colspan="8" class="empty-cell">${I18n.t('periods.noDailyRecords')}</td></tr>`;
+			daysHtml = `<tr><td colspan="6" class="empty-cell">${I18n.t('periods.noDailyRecords')}</td></tr>`;
 		} else {
 			daysHtml = data.daySummaries.map(day => {
 				const dayBalClass = day.balance > 0 ? 'positive' : (day.balance < 0 ? 'negative' : 'neutral');
 				const dayBalSign = day.balance > 0 ? '+' : '';
-				const isWeekend = day.isOff && day.targetMinutes === 0;
-				const dayStateText = I18n.t(`enums.dayState.${day.state}`, {}, day.stateLabel || day.state);
+				const hasWork = day.actualMinutes > 0;
+				const hasAbsence = day.approvedAbsenceMinutes > 0 || day.absenceMinutes > 0;
+				const dayStatus = day.reportStatus || (hasWork && hasAbsence ? 'WORKED_WITH_ABSENCE' : (hasWork ? 'WORKED' : (day.isOff ? 'NO_WORK_REQUIRED' : (hasAbsence ? 'SCHEDULED_ABSENCE' : 'MISSING'))));
+				const dayStatusText = I18n.t(`reports.dayStatuses.${dayStatus}`, {}, dayStatus);
+				const workEntriesHtml = (day.workEntries || []).map(entry => {
+					const location = entry.workingLocation || day.workingLocation;
+					const locationText = location ? I18n.t(`enums.workingLocation.${location}`, {}, location) : '-';
+					return `<div class="month-work-entry">${entry.start}-${entry.end} (${Format.duration(entry.durationMinutes)}) · ${locationText}</div>`;
+				}).join('');
+				const workDetails = workEntriesHtml ? `<div class="month-work-entries">${workEntriesHtml}</div>` : '';
+				const breakMinutes = day.breakMinutes ?? (day.breaks || []).reduce((total, item) => total + (item.durationMinutes || 0), 0);
+				const isOff = dayStatus === 'NO_WORK_REQUIRED';
 				const onCallTag = day.onCallMinutes > 0
 						? `<span class="badge badge-on-call" style="background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; margin-left: 4px;">${I18n.t('times.onCallBadge')} (${Format.duration(day.onCallMinutes)})</span>`
 						: '';
 
 				return `
-					<tr class="${isWeekend ? 'row-off' : ''}">
+					<tr class="${isOff ? 'row-off' : ''}">
 						<td><strong>${day.date}</strong>${onCallTag}</td>
+						<td><span class="status-badge report-day-status status-${dayStatus.toLowerCase()}">${dayStatusText}</span>${workDetails}</td>
 						<td>${Format.duration(day.targetMinutes)}</td>
 						<td>${Format.duration(day.actualMinutes)}</td>
-						<td>${day.holidayMinutes > 0 ? Format.duration(day.holidayMinutes) : '-'}</td>
-						<td>${day.absenceMinutes > 0 ? Format.duration(day.absenceMinutes) : '-'}</td>
+						<td>${Format.duration(breakMinutes)}</td>
 						<td class="${dayBalClass}"><strong>${dayBalSign}${Format.duration(day.balance)}</strong></td>
-						<td>${day.workEntries ? day.workEntries.length : 0}</td>
-						<td><span class="status-badge state-${(day.state || 'OPEN').toLowerCase()}">${dayStateText}</span></td>
 					</tr>
 				`;
 			}).join('');
@@ -966,6 +974,11 @@ export default class ReportsView {
 					<div class="card-title">${I18n.t('times.actualTime')}</div>
 					<div class="card-value">${Format.duration(data.totalActualMinutes)}</div>
 					<div class="card-sub">${data.totalActualMinutes} min</div>
+				</div>
+				<div class="summary-card">
+					<div class="card-title">${I18n.t('reports.breakTime')}</div>
+					<div class="card-value">${Format.duration(data.totalBreakMinutes || 0)}</div>
+					<div class="card-sub">${data.totalBreakMinutes || 0} min</div>
 				</div>
 				<div class="summary-card">
 					<div class="card-title">${I18n.t('periods.holidayHours')}</div>
@@ -1007,13 +1020,11 @@ export default class ReportsView {
 						<thead>
 							<tr>
 								<th>${I18n.t('common.date')}</th>
+								<th>${I18n.t('common.status')}</th>
 								<th>${I18n.t('common.target')}</th>
 								<th>${I18n.t('common.actual')}</th>
-								<th>${I18n.t('periods.holiday')}</th>
-								<th>${I18n.t('periods.absence')}</th>
+								<th>${I18n.t('reports.breakTime')}</th>
 								<th>${I18n.t('reports.dayBalance')}</th>
-								<th>${I18n.t('reports.workBlocks')}</th>
-								<th>${I18n.t('common.status')}</th>
 							</tr>
 						</thead>
 						<tbody>
