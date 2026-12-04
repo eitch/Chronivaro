@@ -1,6 +1,7 @@
 package ch.eitchnet.chronivaro.rest;
 
 import ch.eitchnet.chronivaro.core.report.CsvExportHelper;
+import ch.eitchnet.chronivaro.core.model.PeriodHelper;
 import ch.eitchnet.chronivaro.core.service.CreditVacationEntitlementService;
 import ch.eitchnet.chronivaro.rest.resource.ChronivaroRestHelper;
 import com.google.gson.JsonObject;
@@ -14,6 +15,7 @@ import org.junit.Test;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.YearMonth;
 import java.time.ZonedDateTime;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
@@ -331,15 +333,66 @@ public class ReportsResourceTest extends AbstractChronivaroRestfulTest {
 			String csvStr = resCsv.readEntity(String.class);
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM));
 			assertTrue(csvStr.startsWith(CsvExportHelper.UTF8_BOM +
-					"EmployeeId,EmployeeName,YearMonth,PeriodState,TotalTargetMinutes"));
-			assertTrue(csvStr.contains("TotalBreakMinutes"));
-			assertTrue(csvStr.contains("WorkEntryWorkingLocation"));
+					"Date,Status,Target,Actual,BreakTime,Balance"));
+			assertFalse(csvStr.contains("EmployeeId"));
+			assertFalse(csvStr.contains("TotalBreakMinutes"));
+			assertFalse(csvStr.contains("WorkEntryId"));
 			String[] rows = csvStr.substring(1).strip().split("\\R");
-			long matchingWorkEntryRows = java.util.Arrays.stream(rows).skip(1)
-					.filter(row -> row.contains("2026-08-03") && row.contains("we-report-")).count();
-			assertEquals(2, matchingWorkEntryRows);
-			for (int i = 1; i < rows.length; i++)
-				assertTrue("Month totals should be repeated on every row", rows[i].contains(",540,"));
+			assertEquals(32, rows.length);
+			assertTrue(java.util.Arrays.stream(rows).skip(1).anyMatch(row -> row.startsWith("2026-08-03,")));
+			assertFalse(csvStr.contains("we-report-"));
+		}
+	}
+
+	@Test
+	public void shouldIncludeSelectedEmployeeMonthPeriodState() {
+		String employeeToken = authenticate("employee", "admin");
+		try (Response response = target()
+				.path("chronivaro/v1/reports/month")
+				.queryParam("yearMonth", "2026-08")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", employeeToken)
+				.get()) {
+			assertEquals(200, response.getStatus());
+			JsonObject month = JsonParser.parseString(response.readEntity(String.class)).getAsJsonObject();
+			assertEquals("employee_emp", month.get("employeeId").getAsString());
+			assertEquals(STATE_OPEN, month.get("periodState").getAsString());
+		}
+
+		try (StrolchTransaction tx = ChronivaroRestHelper.openTx(runtimeMock.loginAdmin())) {
+			Resource employeePeriod = PeriodHelper.getOrCreatePeriod(tx, "employee_emp", YearMonth.of(2026, 8));
+			employeePeriod.setString(PARAM_STATE, STATE_LOCKED);
+			tx.update(employeePeriod);
+			Resource supervisorPeriod = PeriodHelper.getOrCreatePeriod(tx, "supervisor_emp", YearMonth.of(2026, 8));
+			supervisorPeriod.setString(PARAM_STATE, STATE_SUBMITTED);
+			tx.update(supervisorPeriod);
+			tx.commitOnClose();
+		}
+
+		String supervisorToken = authenticate("supervisor", "admin");
+		try (Response response = target()
+				.path("chronivaro/v1/reports/month")
+				.queryParam("yearMonth", "2026-08")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", supervisorToken)
+				.get()) {
+			assertEquals(200, response.getStatus());
+			JsonObject month = JsonParser.parseString(response.readEntity(String.class)).getAsJsonObject();
+			assertEquals("supervisor_emp", month.get("employeeId").getAsString());
+			assertEquals(STATE_SUBMITTED, month.get("periodState").getAsString());
+		}
+
+		try (Response response = target()
+				.path("chronivaro/v1/reports/month")
+				.queryParam("yearMonth", "2026-08")
+				.queryParam("employeeId", "employee_emp")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", supervisorToken)
+				.get()) {
+			assertEquals(200, response.getStatus());
+			JsonObject month = JsonParser.parseString(response.readEntity(String.class)).getAsJsonObject();
+			assertEquals("employee_emp", month.get("employeeId").getAsString());
+			assertEquals(STATE_LOCKED, month.get("periodState").getAsString());
 		}
 	}
 

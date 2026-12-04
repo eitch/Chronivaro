@@ -3,6 +3,7 @@ package ch.eitchnet.chronivaro.core.report;
 import ch.eitchnet.chronivaro.core.model.*;
 import li.strolch.model.Resource;
 
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -64,77 +65,70 @@ public class CsvExportHelper {
 		return sb.toString();
 	}
 
+	@SuppressWarnings("unused")
 	public static String exportMonthReportToCsv(MonthSummary summary, String periodState, Resource employee) {
 		StringBuilder sb = new StringBuilder();
 		sb.append(UTF8_BOM);
+		appendCsvRow(sb, "Date", "Status", "Target", "Actual", "BreakTime", "Balance");
 
-		String employeeId = employee != null ? employee.getId() : (summary != null ? summary.employeeId() : "");
-		String employeeName = employee != null ? employee.getName() : "";
-		appendCsvRow(sb, "EmployeeId", "EmployeeName", "YearMonth", "PeriodState", "TotalTargetMinutes",
-				"TotalActualMinutes", "PaidAbsenceMinutes", "UnpaidAbsenceMinutes", "VacationMinutes",
-				"TotalHolidayMinutes", "TotalAbsenceMinutes", "TotalBreakMinutes", "InitialBalanceMinutes", "ManualCorrectionsMinutes",
-				"TotalOnCallMinutes", "TargetMinutesToDate", "ActualMinutesToDate", "HolidayMinutesToDate",
-				"AbsenceMinutesToDate", "PeriodBalanceMinutes", "EndBalanceMinutes", "FullPeriodBalanceMinutes",
-				"FullEndBalanceMinutes", "BalanceToDateMinutes", "EndBalanceToDateMinutes", "FormattedEndBalance",
-				"FormattedFullEndBalance", "FormattedEndBalanceToDate", "Date",
-				"DayOfWeek", "TargetMinutes", "ActualMinutes", "HolidayMinutes", "AbsenceMinutes",
-				"UnpaidAbsenceMinutesForDay", "ApprovedAbsenceMinutes", "DayBalanceMinutes", "FormattedDayBalance",
-				"State", "StateLabel",
-				"ReportStatus", "IsOff", "WorkingLocation", "DayBreakMinutes", "OnCallMinutes", "Breaks", "ActiveTimerId",
-				"ActiveTimerStart", "ActiveTimerWorkingLocation", "ActiveTimerPreviousDay", "WorkEntryId", "StartTime",
-				"EndTime", "DurationMinutes", "FormattedDuration", "Source", "CreatedBy", "Modified", "IsOnCall",
-				"WorkEntryWorkingLocation");
+		if (summary == null || summary.daySummaries() == null)
+			return sb.toString();
 
-		if (summary != null) {
-			List<DaySummary> days = summary.daySummaries();
-			if (days == null || days.isEmpty())
-				days = java.util.Collections.singletonList(null);
-			for (DaySummary day : days) {
-				List<WorkEntryRange> workEntries = day == null ? null : day.workEntries();
-				if (workEntries == null || workEntries.isEmpty())
-					workEntries = java.util.Collections.singletonList(null);
-				for (WorkEntryRange entry : workEntries) {
-					List<Object> row = new ArrayList<>();
-					row.add(employeeId);
-					row.add(employeeName);
-					row.add(summary.yearMonth());
-					row.add(periodState != null ? periodState : "OPEN");
-					appendMonthFields(row, summary);
-					appendDayFields(row, day);
-					appendWorkEntryFields(row, entry);
-					appendCsvRow(sb, row);
-				}
-			}
+		for (DaySummary day : summary.daySummaries()) {
+			if (day == null)
+				continue;
+			appendCsvRow(sb,
+					day.date() != null ? day.date().format(DATE_FORMATTER) : "",
+					formatMonthDayStatus(day, employee),
+					formatDuration(day.targetMinutes()),
+					formatDuration(day.actualMinutes()),
+					formatDuration(day.getBreakMinutes()),
+					formatDuration(day.getBalance()));
 		}
 
 		return sb.toString();
 	}
 
-	private static void appendMonthFields(List<Object> row, MonthSummary summary) {
-		row.add(summary.totalTargetMinutes());
-		row.add(summary.totalActualMinutes());
-		row.add(summary.paidAbsenceMinutes());
-		row.add(summary.unpaidAbsenceMinutes());
-		row.add(summary.vacationMinutes());
-		row.add(summary.totalHolidayMinutes());
-		row.add(summary.totalAbsenceMinutes());
-		row.add(summary.getTotalBreakMinutes());
-		row.add(summary.initialBalanceMinutes());
-		row.add(summary.manualCorrectionsMinutes());
-		row.add(summary.totalOnCallMinutes());
-		row.add(summary.targetMinutesToDate());
-		row.add(summary.actualMinutesToDate());
-		row.add(summary.holidayMinutesToDate());
-		row.add(summary.absenceMinutesToDate());
-		row.add(summary.getPeriodBalance());
-		row.add(summary.getEndBalance());
-		row.add(summary.getFullPeriodBalance());
-		row.add(summary.getFullEndBalance());
-		row.add(summary.getBalanceToDate());
-		row.add(summary.getEndBalanceToDate());
-		row.add(formatDuration(summary.getEndBalance()));
-		row.add(formatDuration(summary.getFullEndBalance()));
-		row.add(formatDuration(summary.getEndBalanceToDate()));
+	private static String formatMonthDayStatus(DaySummary day, Resource employee) {
+		ReportDayStatus reportStatus = day.reportStatus();
+		if (reportStatus == null && day.date() != null)
+			reportStatus = ReportDayStatus.classify(day.date(), LocalDate.now(), day.targetMinutes(),
+					day.actualMinutes(), day.holidayMinutes(), day.getApprovedAbsenceMinutes());
+		String status = reportStatus != null ? reportStatus.name() : (day.stateLabel() != null ? day.stateLabel() : "");
+		if (day.workEntries() == null || day.workEntries().isEmpty())
+			return status;
+
+		StringBuilder formatted = new StringBuilder(status);
+		boolean hasStatus = !status.isEmpty();
+		boolean firstEntry = true;
+		String employeeId = employee != null ? employee.getId() : null;
+		String employeeName = employee != null ? employee.getName() : null;
+		for (WorkEntryRange entry : day.workEntries()) {
+			if (entry == null)
+				continue;
+			if (hasStatus || !firstEntry)
+				formatted.append(firstEntry ? ": " : "; ");
+			firstEntry = false;
+			formatted.append(entry.start()).append("-").append(entry.end())
+					.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
+			WorkingLocation location = entry.workingLocation() != null ? entry.workingLocation() : day.workingLocation();
+			if (location != null)
+				formatted.append(" - ").append(location.name());
+
+			List<String> details = new ArrayList<>();
+			if (entry.source() != null && !entry.source().isBlank())
+				details.add(entry.source());
+			if (entry.modified())
+				details.add("Modified");
+			if (entry.isOnCall())
+				details.add("On-call");
+			if (entry.createdBy() != null && !entry.createdBy().isBlank()
+					&& !entry.createdBy().equals(employeeId) && !entry.createdBy().equals(employeeName))
+				details.add("Created by: " + entry.createdBy());
+			if (!details.isEmpty())
+				formatted.append(" [").append(String.join(", ", details)).append("]");
+		}
+		return formatted.toString();
 	}
 
 	private static void appendDayFields(List<Object> row, DaySummary day) {

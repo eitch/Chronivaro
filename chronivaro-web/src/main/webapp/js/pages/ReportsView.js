@@ -15,11 +15,13 @@ export default class ReportsView {
 
 	constructor(app) {
 		this.app = app;
-		this.activeReportType = 'day'; // 'day', 'month', 'vacation', 'team', 'absences', 'on-call'
+		this.activeReportType = 'month'; // 'day', 'month', 'vacation', 'team', 'absences', 'on-call'
 
 		const now = new Date();
 		const year = now.getFullYear();
 		const month = String(now.getMonth() + 1).padStart(2, '0');
+		const previousMonthDate = new Date(year, now.getMonth() - 1, 1);
+		const previousMonth = `${previousMonthDate.getFullYear()}-${String(previousMonthDate.getMonth() + 1).padStart(2, '0')}`;
 		const day = String(now.getDate()).padStart(2, '0');
 
 		this.filters = {
@@ -29,7 +31,7 @@ export default class ReportsView {
 				employeeId: ''
 			},
 			month: {
-				yearMonth: `${year}-${month}`,
+				yearMonth: previousMonth,
 				teamId: '',
 				employeeId: ''
 			},
@@ -920,6 +922,13 @@ export default class ReportsView {
 		const periodBalSign = data.periodBalanceMinutes > 0 ? '+' : '';
 		const endBalClass = data.endBalanceMinutes > 0 ? 'positive' : (data.endBalanceMinutes < 0 ? 'negative' : 'neutral');
 		const endBalSign = data.endBalanceMinutes > 0 ? '+' : '';
+		const periodState = ['OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED', 'LOCKED'].includes(data.periodState)
+				? data.periodState
+				: null;
+		const periodStateClass = periodState ? `badge-${periodState.toLowerCase()}` : 'badge-period-unavailable';
+		const periodStateLabel = periodState
+				? I18n.t(`enums.periodState.${periodState}`)
+				: I18n.t('reports.periodStatusUnavailable');
 
 		let daysHtml = '';
 		if (!data.daySummaries || data.daySummaries.length === 0) {
@@ -959,6 +968,7 @@ export default class ReportsView {
 		this.resultsContainer.innerHTML = `
 			<div class="report-result-header">
 				<h3>${I18n.t('reports.monthReport')}: ${data.yearMonth}</h3>
+				<span class="status-badge ${periodStateClass} report-period-status">${periodStateLabel}</span>
 				<span class="report-emp-tag">${I18n.t('common.employee')}: ${empDisplay}</span>
 			</div>
 

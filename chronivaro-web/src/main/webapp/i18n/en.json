@@ -424,6 +424,7 @@
     "title": "Reports & Analytics",
     "dayReport": "Day Report",
     "monthReport": "Month Report",
+    "periodStatusUnavailable": "Period status unavailable",
     "vacationReport": "Vacation Overview",
     "absenceReport": "Absence Summary",
     "teamReport": "Team Monthly Overview",

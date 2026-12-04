@@ -35,5 +35,7 @@ export default function reportDayStatusText(dayStatus, date) {
 		return I18n.t('calendar.weekend', {}, 'Weekend');
 	}
 
-	return I18n.t(`reports.dayStatuses.${dayStatus}`, {}, dayStatus);
+	const noWorkRequiredFallback = I18n.getLanguage() === 'de' ? 'Keine Arbeit erforderlich' : 'No work required';
+	const fallback = dayStatus === 'NO_WORK_REQUIRED' ? noWorkRequiredFallback : dayStatus;
+	return I18n.t(`reports.dayStatuses.${dayStatus}`, {}, fallback);
 }

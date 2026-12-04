@@ -63,7 +63,7 @@ public class PdfExportHelperTest {
 				false,
 				WorkingLocation.OFFICE,
 				List.of(
-						new WorkEntryRange("office", "08:00", "12:00", 240, null, null, false, false, WorkingLocation.OFFICE),
+						new WorkEntryRange("office", "08:00", "12:00", 240, null, null, true, false, WorkingLocation.OFFICE),
 						new WorkEntryRange("home", "13:00", "17:00", 240, null, null, false, false, WorkingLocation.HOME_OFFICE)
 				),
 				List.of(new BreakRange("12:00", "13:00", 60))
@@ -130,6 +130,8 @@ public class PdfExportHelperTest {
 		assertTrue(text.contains("13:00-17:00"));
 		assertTrue(text.contains("Büro"));
 		assertTrue(text.contains("Homeoffice"));
+		assertTrue(text.contains("Büro [Bearbeitet]"));
+		assertFalse(text.contains("Homeoffice [Bearbeitet]"));
 		assertFalse(text.contains("Arbeitsblöcke"));
 		reader.close();
 	}
@@ -159,7 +161,11 @@ public class PdfExportHelperTest {
 								480, 510, 0, 0,
 								false,
 								WorkingLocation.OFFICE,
-								List.of(),
+								List.of(
+										new WorkEntryRange("modified", "08:00", "12:00", 240, "MANUAL", null, true, false,
+												WorkingLocation.OFFICE),
+										new WorkEntryRange("unmodified", "12:30", "16:30", 240, "TIMER", null, false, false,
+												WorkingLocation.HOME_OFFICE)),
 								List.of()
 						)
 				)
@@ -193,6 +199,8 @@ public class PdfExportHelperTest {
 		assertTrue(text.contains("Monthly Summary"));
 		assertTrue(text.contains("Target Time"));
 		assertTrue(text.contains("Starting Balance"));
+		assertTrue(text.contains("Office [Modified]"));
+		assertFalse(text.contains("Home office [Modified]"));
 		reader.close();
 	}
 

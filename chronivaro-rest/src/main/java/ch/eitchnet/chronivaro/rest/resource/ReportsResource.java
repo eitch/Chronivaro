@@ -7,6 +7,8 @@ import ch.eitchnet.chronivaro.core.report.CsvExportHelper;
 import ch.eitchnet.chronivaro.core.report.PdfExportHelper;
 import ch.eitchnet.chronivaro.core.service.*;
 import ch.eitchnet.chronivaro.rest.dto.ChronivaroMapper;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
@@ -190,7 +192,10 @@ public class ReportsResource {
 					.build();
 		}
 
-		return Response.ok(ChronivaroRestHelper.createGson().toJson(ChronivaroMapper.toDto(result.monthSummary)), MediaType.APPLICATION_JSON).build();
+		Gson gson = ChronivaroRestHelper.createGson();
+		JsonObject monthReport = gson.toJsonTree(ChronivaroMapper.toDto(result.monthSummary)).getAsJsonObject();
+		monthReport.addProperty("periodState", periodState);
+		return Response.ok(gson.toJson(monthReport), MediaType.APPLICATION_JSON).build();
 	}
 
 	@GET

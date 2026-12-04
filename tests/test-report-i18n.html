@@ -21,15 +21,7 @@
 				return browserFetch(input, options);
 			}
 
-			const language = bundleMatch[1];
-			const response = await browserFetch(`/chronivaro-web/src/main/webapp/i18n/${language}.json`);
-			const bundle = await response.json();
-			if (options?.cache !== 'no-cache') {
-				delete bundle.reports.dayStatuses.NO_WORK_REQUIRED;
-			}
-			return new Response(JSON.stringify(bundle), {
-				headers: { 'Content-Type': 'application/json' }
-			});
+			return browserFetch(`/chronivaro-web/src/main/webapp/i18n/${bundleMatch[1]}.json`, options);
 		};
 
 		function assertContains(html, expected, context) {
@@ -83,6 +75,7 @@
 				employeeId: 'fixture',
 				employeeName: 'Fixture Employee',
 				yearMonth: '2026-01',
+				periodState: 'APPROVED',
 				periodBalanceMinutes: 0,
 				endBalanceMinutes: 0,
 				daySummaries: [
@@ -136,15 +129,38 @@
 		try {
 			for (const language of ['de', 'en']) {
 				await I18n.setLanguage(language, false);
+				await I18n.loadBundle(language === 'de' ? 'en' : 'de');
 				const data = reportData();
+				const expectedNoWorkLabel = language === 'de' ? 'Keine Arbeit erforderlich' : 'No work required';
 				const weekendLabel = I18n.t('calendar.weekend');
 				const noWorkLabel = I18n.t('reports.dayStatuses.NO_WORK_REQUIRED');
+				if (noWorkLabel !== expectedNoWorkLabel) {
+					throw new Error(`${language} NO_WORK_REQUIRED translation: expected '${expectedNoWorkLabel}', got '${noWorkLabel}'`);
+				}
 				const workedLabel = I18n.t('reports.dayStatuses.WORKED');
 				const missingLabel = I18n.t('reports.dayStatuses.MISSING');
 				const scheduledAbsenceLabel = I18n.t('reports.dayStatuses.SCHEDULED_ABSENCE');
 
 				const reportsView = new ReportsView(null);
 				reportsView.resultsContainer = {};
+				reportsView.renderMonthReport(data);
+				for (const periodState of ['OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED', 'LOCKED']) {
+					data.periodState = periodState;
+					reportsView.renderMonthReport(data);
+					assertContains(reportsView.resultsContainer.innerHTML, `badge-${periodState.toLowerCase()}`,
+						`${language} monthly report ${periodState} badge`);
+					assertContains(reportsView.resultsContainer.innerHTML, I18n.t(`enums.periodState.${periodState}`),
+						`${language} monthly report ${periodState} translation`);
+				}
+				for (const periodState of [null, 'UNKNOWN']) {
+					data.periodState = periodState;
+					reportsView.renderMonthReport(data);
+					assertContains(reportsView.resultsContainer.innerHTML, 'badge-period-unavailable',
+						`${language} monthly report unavailable period badge`);
+					assertContains(reportsView.resultsContainer.innerHTML, I18n.t('reports.periodStatusUnavailable'),
+						`${language} monthly report unavailable period text`);
+				}
+				data.periodState = 'APPROVED';
 				reportsView.renderMonthReport(data);
 				assertOccurrences(reportsView.resultsContainer.innerHTML, weekendLabel, 3, `${language} monthly report weekends`);
 				assertOccurrences(reportsView.resultsContainer.innerHTML, noWorkLabel, 3, `${language} monthly report other no-work dates`);
@@ -197,10 +213,42 @@
 				assertOccurrences(approvalContainer.innerHTML, 'badge-timer', 1, `${language} approval timer source badge`);
 				assertOccurrences(approvalContainer.innerHTML, 'badge-on-call', 1, `${language} approval on-call badge`);
 				assertContains(approvalContainer.innerHTML, I18n.t('times.createdBy', { user: 'supervisor' }), `${language} approval creator attribution`);
+
+				const germanBundle = I18n.bundles.get('de');
+				const englishBundle = I18n.bundles.get('en');
+				const previousGermanNoWorkLabel = germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+				const previousEnglishNoWorkLabel = englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+				try {
+					delete germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+					delete englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
+
+					const staleReportsView = new ReportsView(null);
+					staleReportsView.resultsContainer = {};
+					staleReportsView.renderMonthReport(data);
+					assertOccurrences(staleReportsView.resultsContainer.innerHTML, expectedNoWorkLabel, 3,
+						`${language} monthly report missing-key fallback`);
+					assertOccurrences(staleReportsView.resultsContainer.innerHTML, weekendLabel, 3,
+						`${language} monthly report weekend with missing key`);
+
+					const staleApprovalsView = new ApprovalsView(null);
+					const staleApprovalContainer = {};
+					staleApprovalsView.renderPeriodDetailModalContent(staleApprovalContainer, data, {
+						employeeId: 'fixture',
+						username: 'fixture',
+						employeeName: 'Fixture Employee'
+					});
+					assertOccurrences(staleApprovalContainer.innerHTML, expectedNoWorkLabel, 3,
+						`${language} approval detail missing-key fallback`);
+					assertOccurrences(staleApprovalContainer.innerHTML, weekendLabel, 3,
+						`${language} approval detail weekend with missing key`);
+				} finally {
+					germanBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousGermanNoWorkLabel;
+					englishBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousEnglishNoWorkLabel;
+				}
 			}
 
 			results.dataset.status = 'passed';
-			results.textContent = 'PASS: translated statuses, weekdays, work-entry cards, and responsive styles in both report views and languages.';
+			results.textContent = 'PASS: translated statuses, missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
 		} catch (error) {
 			results.dataset.status = 'failed';
 			results.textContent = `FAIL: ${error.stack || error.message}`;

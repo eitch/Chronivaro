@@ -1579,6 +1579,21 @@ tr:has(.dropdown.show) {
     color: #991b1b;
 }
 
+.badge-open {
+    background-color: #e2e8f0;
+    color: #334155;
+}
+
+.badge-locked {
+    background-color: #dbeafe;
+    color: #1e40af;
+}
+
+.badge-period-unavailable {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
 .badge-cancelled {
     background-color: #f1f5f9;
     color: #475569;

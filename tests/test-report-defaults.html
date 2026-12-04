@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Report default regression test</title>
+</head>
+<body>
+	<pre id="results" data-status="running">Running report default regression test...</pre>
+	<script type="module">
+		import AuthApi from '../chronivaro-web/src/main/webapp/js/api/AuthApi.js';
+		import ReportApi from '../chronivaro-web/src/main/webapp/js/api/ReportApi.js';
+		import ReportsView from '../chronivaro-web/src/main/webapp/js/pages/ReportsView.js';
+
+		const results = document.getElementById('results');
+		const NativeDate = window.Date;
+
+		function setCurrentDate(date) {
+			window.Date = class extends NativeDate {
+				constructor(...args) {
+					if (args.length === 0) {
+						super(`${date}T12:00:00`);
+					} else {
+						super(...args);
+					}
+				}
+
+				static now() {
+					return NativeDate.parse(`${date}T12:00:00`);
+				}
+			};
+		}
+
+		function assertEqual(actual, expected, context) {
+			if (actual !== expected) {
+				throw new Error(`${context}: expected '${expected}', got '${actual}'`);
+			}
+		}
+
+		async function nextTask() {
+			await new Promise(resolve => setTimeout(resolve, 0));
+		}
+
+		try {
+			for (const testCase of [
+				{today: '2026-01-01', previousMonth: '2025-12'},
+				{today: '2026-03-31', previousMonth: '2026-02'},
+				{today: '2026-07-14', previousMonth: '2026-06'}
+			]) {
+				setCurrentDate(testCase.today);
+				const view = new ReportsView(null);
+				const [year, month] = testCase.today.split('-');
+				const currentMonth = `${year}-${month}`;
+
+				assertEqual(view.activeReportType, 'month', `${testCase.today} default report type`);
+				assertEqual(view.filters.month.yearMonth, testCase.previousMonth, `${testCase.today} previous month`);
+				assertEqual(view.filters.day.date, testCase.today, `${testCase.today} current day filter`);
+				assertEqual(view.filters.team.yearMonth, currentMonth, `${testCase.today} team month`);
+				assertEqual(view.filters.vacation.year, Number(year), `${testCase.today} vacation year`);
+				assertEqual(view.filters.absences.from, `${currentMonth}-01`, `${testCase.today} absence start`);
+				assertEqual(view.filters.absences.to, testCase.today, `${testCase.today} absence end`);
+				assertEqual(view.filters['on-call'].from, `${currentMonth}-01`, `${testCase.today} on-call start`);
+				assertEqual(view.filters['on-call'].to, testCase.today, `${testCase.today} on-call end`);
+			}
+
+			const originalHasRole = AuthApi.hasRole;
+			const originalLoadReferenceData = ReportsView.prototype.loadReferenceData;
+			const originalGetMonthReport = ReportApi.getMonthReport;
+			const originalGetDayReport = ReportApi.getDayReport;
+			const monthRequests = [];
+			try {
+				setCurrentDate('2026-01-05');
+				AuthApi.hasRole = role => role === 'Employee';
+				ReportsView.prototype.loadReferenceData = async function() {};
+				ReportApi.getMonthReport = async yearMonth => {
+					monthRequests.push(yearMonth);
+					return {};
+				};
+				ReportApi.getDayReport = async () => ({});
+
+				const defaultView = new ReportsView(null);
+				defaultView.renderMonthReport = () => {};
+				const defaultContainer = await defaultView.render();
+				document.body.appendChild(defaultContainer);
+				await nextTask();
+
+				assertEqual(defaultContainer.querySelector('#report-type-month-btn').classList.contains('active'), true,
+					'default month tab selected');
+				assertEqual(defaultContainer.querySelector('#filter-month-ym').value, '2025-12',
+					'default month input value');
+				assertEqual(monthRequests[0], '2025-12', 'default report generated for previous month');
+
+				const monthInput = defaultContainer.querySelector('#filter-month-ym');
+				monthInput.value = '2026-03';
+				monthInput.dispatchEvent(new Event('change', {bubbles: true}));
+				defaultContainer.querySelector('#btn-run-report').click();
+				await nextTask();
+				assertEqual(monthRequests[1], '2026-03', 'manually selected month retained during report generation');
+
+				AuthApi.hasRole = () => false;
+				for (const type of ['day', 'vacation']) {
+					const explicitTypeView = new ReportsView(null);
+					const explicitContainer = await explicitTypeView.render({type});
+					assertEqual(explicitTypeView.activeReportType, type, `explicit ${type} report type retained`);
+					assertEqual(explicitContainer.querySelector(`#report-type-${type}-btn`).classList.contains('active'), true,
+						`explicit ${type} tab selected`);
+				}
+			} finally {
+				AuthApi.hasRole = originalHasRole;
+				ReportsView.prototype.loadReferenceData = originalLoadReferenceData;
+				ReportApi.getMonthReport = originalGetMonthReport;
+				ReportApi.getDayReport = originalGetDayReport;
+				window.Date = NativeDate;
+			}
+
+			results.dataset.status = 'passed';
+			results.textContent = 'PASS: previous-month defaults, rollover, initial report generation, explicit report types, and manual month selection.';
+		} catch (error) {
+			window.Date = NativeDate;
+			results.dataset.status = 'failed';
+			results.textContent = `FAIL: ${error.stack || error.message}`;
+			throw error;
+		}
+	</script>
+</body>
+</html>

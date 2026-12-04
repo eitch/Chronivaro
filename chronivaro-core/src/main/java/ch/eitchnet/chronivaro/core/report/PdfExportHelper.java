@@ -784,6 +784,8 @@ public class PdfExportHelper {
 					.append(" (").append(formatDuration(entry.durationMinutes())).append(")");
 			if (location != null)
 				formatted.append(" - ").append(getWorkingLocationLabel(location, texts));
+			if (entry.modified())
+				formatted.append(" [").append(texts.modified).append("]");
 		}
 		return formatted.toString();
 	}
@@ -965,6 +967,7 @@ public class PdfExportHelper {
 		public String date;
 		public String day;
 		public String workBlocks;
+		public String modified;
 		public String breaks;
 		public String worked;
 		public String workedWithAbsence;
@@ -1053,6 +1056,7 @@ public class PdfExportHelper {
 			texts.date = "Date";
 			texts.day = "Day";
 			texts.workBlocks = "Work blocks";
+			texts.modified = "Modified";
 			texts.breaks = "Breaks";
 			texts.worked = "Worked";
 			texts.workedWithAbsence = "Worked + scheduled absence";
@@ -1135,6 +1139,7 @@ public class PdfExportHelper {
 			texts.date = "Datum";
 			texts.day = "Tag";
 			texts.workBlocks = "Arbeitsblöcke";
+			texts.modified = "Bearbeitet";
 			texts.breaks = "Pausen";
 			texts.worked = "Gearbeitet";
 			texts.workedWithAbsence = "Gearbeitet + geplante Abwesenheit";

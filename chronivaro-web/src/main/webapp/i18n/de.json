@@ -424,6 +424,7 @@
     "title": "Berichte & Auswertungen",
     "dayReport": "Tagesbericht",
     "monthReport": "Monatsbericht",
+    "periodStatusUnavailable": "Monatsstatus nicht verfügbar",
     "vacationReport": "Ferienübersicht",
     "absenceReport": "Abwesenheitsübersicht",
     "teamReport": "Team-Monatsübersicht",
