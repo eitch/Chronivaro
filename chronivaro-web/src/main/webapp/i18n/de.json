@@ -827,7 +827,19 @@
     "paramName": "Geändertes Feld",
     "oldValue": "Vorheriger Wert",
     "newValue": "Neuer Wert",
-    "details": "Details"
+    "details": "Details",
+    "correction": {
+      "title": "Arbeitszeitkorrektur",
+      "splitAtMidnight": "Bei Mitternacht geteilt",
+      "before": "Vorher",
+      "after": "Nachher",
+      "start": "Startzeit",
+      "end": "Endzeit",
+      "comment": "Kommentar",
+      "workingLocation": "Arbeitsort",
+      "isOnCall": "Pikett",
+      "notSet": "Nicht gesetzt"
+    }
   },
   "user": {
     "profile": "Benutzerprofil",

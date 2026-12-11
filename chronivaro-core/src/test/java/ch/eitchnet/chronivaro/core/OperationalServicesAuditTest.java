@@ -4,6 +4,8 @@ import ch.eitchnet.chronivaro.core.model.ChronivaroAuditHelper;
 import ch.eitchnet.chronivaro.core.model.WorkingLocation;
 import ch.eitchnet.chronivaro.core.search.AuditEventSearch;
 import ch.eitchnet.chronivaro.core.service.*;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import li.strolch.model.Resource;
 import li.strolch.persistence.api.StrolchTransaction;
 import li.strolch.privilege.model.Certificate;
@@ -266,7 +268,9 @@ public class OperationalServicesAuditTest {
 			Resource event = events.getFirst();
 			assertEquals(corrId, event.getString(PARAM_CORRELATION_ID));
 			assertEquals("Overtime adjustment", event.getString(PARAM_REASON));
-			assertTrue(event.getString(PARAM_DETAILS).contains("Corrected work entry"));
+			JsonObject details = JsonParser.parseString(event.getString(PARAM_DETAILS)).getAsJsonObject();
+			assertEquals("work-entry-correction", details.get("type").getAsString());
+			assertEquals(false, details.get("splitAtMidnight").getAsBoolean());
 		}
 	}
 

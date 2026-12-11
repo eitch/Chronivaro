@@ -2,6 +2,9 @@ package ch.eitchnet.chronivaro.core;
 
 import ch.eitchnet.chronivaro.core.service.AddVacationCorrectionService;
 import ch.eitchnet.chronivaro.core.service.CorrectWorkEntryService;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import li.strolch.model.Resource;
 import li.strolch.persistence.api.StrolchTransaction;
 import li.strolch.privilege.model.Certificate;
@@ -79,13 +82,15 @@ public class ManualCorrectionServiceTest {
 	@Test
 	public void shouldCorrectWorkEntry() {
 		String employeeId = "emp_work";
-		ZonedDateTime start = ZonedDateTime.parse("2026-08-08T08:00:00Z");
-		ZonedDateTime end = ZonedDateTime.parse("2026-08-08T12:00:00Z");
+		ZonedDateTime start = ZonedDateTime.parse("2026-08-08T08:00:00+02:00[Europe/Zurich]");
+		ZonedDateTime end = ZonedDateTime.parse("2026-08-08T12:00:00+02:00[Europe/Zurich]");
 
 		String workEntryId;
 		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
 			Resource employee = createEmployee(tx, employeeId, "Work Employee");
 			Resource workEntry = createWorkEntry(tx, employee, start, end);
+			workEntry.setString(PARAM_COMMENT, "Before correction");
+			workEntry.setBoolean(PARAM_IS_ON_CALL, false);
 			workEntryId = workEntry.getId();
 			tx.commitOnClose();
 		}
@@ -117,6 +122,121 @@ public class ManualCorrectionServiceTest {
 					.toList();
 			assertEquals(1, audits.size());
 			assertEquals(AUDIT_ACTION_CORRECT, audits.getFirst().getString(PARAM_ACTION));
+
+			JsonObject details = correctionDetails(audits.getFirst());
+			assertEquals(false, details.get("splitAtMidnight").getAsBoolean());
+			assertSnapshot(details.getAsJsonObject("before"), start.toOffsetDateTime().toString(),
+					end.toOffsetDateTime().toString(), "Before correction",
+					"OFFICE", false);
+			assertSnapshot(details.getAsJsonObject("after"), start.plusHours(1).toOffsetDateTime().toString(),
+					end.plusHours(1).toOffsetDateTime().toString(),
+					"Manual correction", null, false);
 		}
+	}
+
+	@Test
+	public void shouldStoreStructuredDetailsForRunningWorkEntry() {
+		String employeeId = "emp_running_work";
+		ZonedDateTime start = ZonedDateTime.parse("2026-08-09T08:00:00Z");
+		ZonedDateTime unsetEnd = ZonedDateTime.parse("1970-01-01T00:00:00Z");
+
+		String workEntryId;
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			Resource employee = createEmployee(tx, employeeId, "Running Work Employee");
+			Resource workEntry = createWorkEntry(tx, employee, start, unsetEnd);
+			workEntry.setString(PARAM_COMMENT, "Before running correction");
+			workEntry.setBoolean(PARAM_IS_ON_CALL, false);
+			workEntryId = workEntry.getId();
+			tx.commitOnClose();
+		}
+
+		CorrectWorkEntryService.CorrectWorkEntryArgument arg = new CorrectWorkEntryService.CorrectWorkEntryArgument();
+		arg.workEntryId = workEntryId;
+		arg.start = start.plusMinutes(15);
+		arg.comment = "Running correction";
+
+		ServiceResult result = runtimeMock.getServiceHandler()
+				.doService(certificate, new CorrectWorkEntryService(), arg);
+		assertTrue(result.getMessage(), result.isOk());
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			Resource audit = tx
+					.streamResources(TYPE_AUDIT_EVENT)
+					.filter(e -> e.getString(PARAM_ELEMENT_TYPE).equals(TYPE_WORK_ENTRY))
+					.filter(e -> e.getString(PARAM_ELEMENT_ID).equals(workEntryId))
+					.findFirst()
+					.orElseThrow();
+			JsonObject details = correctionDetails(audit);
+			assertEquals(false, details.get("splitAtMidnight").getAsBoolean());
+			assertSnapshot(details.getAsJsonObject("before"), start.toString(), null,
+					"Before running correction", "OFFICE", false);
+			assertSnapshot(details.getAsJsonObject("after"), start.plusMinutes(15).toString(), null,
+					"Running correction", null, false);
+		}
+	}
+
+	@Test
+	public void shouldStoreStructuredDetailsForMidnightSplitCorrection() {
+		String employeeId = "emp_split_work";
+		ZonedDateTime start = ZonedDateTime.parse("2026-08-10T22:00:00Z");
+		ZonedDateTime oldEnd = start.plusHours(1);
+		ZonedDateTime correctedEnd = start.plusHours(4);
+		ZonedDateTime midnight = start.toLocalDate().plusDays(1).atStartOfDay(start.getZone());
+
+		String workEntryId;
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			Resource employee = createEmployee(tx, employeeId, "Split Work Employee");
+			Resource workEntry = createWorkEntry(tx, employee, start, oldEnd);
+			workEntry.setString(PARAM_COMMENT, "Before split correction");
+			workEntry.setBoolean(PARAM_IS_ON_CALL, false);
+			workEntryId = workEntry.getId();
+			tx.commitOnClose();
+		}
+
+		CorrectWorkEntryService.CorrectWorkEntryArgument arg = new CorrectWorkEntryService.CorrectWorkEntryArgument();
+		arg.workEntryId = workEntryId;
+		arg.start = start;
+		arg.end = correctedEnd;
+		arg.comment = "Split correction";
+		arg.workingLocation = ch.eitchnet.chronivaro.core.model.WorkingLocation.HOME_OFFICE;
+		arg.isOnCall = true;
+
+		ServiceResult result = runtimeMock.getServiceHandler()
+				.doService(certificate, new CorrectWorkEntryService(), arg);
+		assertTrue(result.getMessage(), result.isOk());
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			Resource audit = tx
+					.streamResources(TYPE_AUDIT_EVENT)
+					.filter(e -> e.getString(PARAM_ELEMENT_TYPE).equals(TYPE_WORK_ENTRY))
+					.filter(e -> e.getString(PARAM_ELEMENT_ID).equals(workEntryId))
+					.findFirst()
+					.orElseThrow();
+			JsonObject details = correctionDetails(audit);
+			assertEquals(true, details.get("splitAtMidnight").getAsBoolean());
+			assertSnapshot(details.getAsJsonObject("before"), start.toString(), oldEnd.toString(),
+					"Before split correction", "OFFICE", false);
+			assertSnapshot(details.getAsJsonObject("after"), start.toString(), midnight.toString(), "Split correction",
+					"HOME_OFFICE", true);
+		}
+	}
+
+	private static JsonObject correctionDetails(Resource audit) {
+		JsonObject details = JsonParser.parseString(audit.getString(PARAM_DETAILS)).getAsJsonObject();
+		assertEquals("work-entry-correction", details.get("type").getAsString());
+		assertEquals(1, details.get("version").getAsInt());
+		return details;
+	}
+
+	private static void assertSnapshot(JsonObject snapshot, String start, String end, String comment, String location,
+			Boolean isOnCall) {
+		assertEquals(start, snapshot.get("start").getAsString());
+		assertEquals(end == null ? JsonNull.INSTANCE : JsonParser.parseString('"' + end + '"'), snapshot.get("end"));
+		assertEquals(comment == null ? JsonNull.INSTANCE : JsonParser.parseString('"' + comment + '"'),
+				snapshot.get("comment"));
+		assertEquals(location == null ? JsonNull.INSTANCE : JsonParser.parseString('"' + location + '"'),
+				snapshot.get("workingLocation"));
+		assertEquals(isOnCall == null ? JsonNull.INSTANCE : JsonParser.parseString(isOnCall.toString()),
+				snapshot.get("isOnCall"));
 	}
 }

@@ -281,7 +281,9 @@ export default class AuditLogView {
 
                 const formattedTime = log.timestamp ? Format.dateTime(log.timestamp) : '-';
                 const actionBadgeClass = this.getActionBadgeClass(log.action);
-                const summary = log.details || log.reason || (log.paramName ? `${log.paramName}: ${log.oldValue || ''} -> ${log.newValue || ''}` : '-');
+                const correction = this.parseCorrectionDetails(log.details);
+                const summary = correction ? this.getCorrectionSummary(correction, log) :
+                    log.details || log.reason || (log.paramName ? `${log.paramName}: ${log.oldValue || ''} -> ${log.newValue || ''}` : '-');
 
                 tr.innerHTML = `
 					<td style="white-space: nowrap; font-size: 0.875rem;">${formattedTime}</td>
@@ -370,7 +372,7 @@ export default class AuditLogView {
 				<div style="background: var(--bg-surface-secondary, #f8fafc); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--border-color); font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow-y: auto;">${this.escapeHtml(log.newValue || '-')}</div>
 
 				<div style="font-weight: 600; color: var(--text-muted);">${I18n.t('auditLog.details')}:</div>
-				<div style="background: var(--bg-surface-secondary, #f8fafc); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--border-color); white-space: pre-wrap; word-break: break-word; max-height: 150px; overflow-y: auto;">${this.escapeHtml(log.details || '-')}</div>
+				<div style="background: var(--bg-surface-secondary, #f8fafc); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--border-color); white-space: pre-wrap; word-break: break-word; max-height: 250px; overflow-y: auto;">${this.renderDetails(log)}</div>
 			</div>
 		`;
 
@@ -398,6 +400,89 @@ export default class AuditLogView {
             default:
                 return 'badge-secondary';
         }
+    }
+
+    parseCorrectionDetails(details) {
+        if (typeof details !== 'string') return null;
+
+        try {
+            const correction = JSON.parse(details);
+            const isSnapshot = snapshot => snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) &&
+                ['start', 'end', 'comment', 'workingLocation', 'isOnCall'].every(field =>
+                    Object.prototype.hasOwnProperty.call(snapshot, field));
+            const isTextOrNull = value => value === null || typeof value === 'string';
+
+            if (!correction || correction.type !== 'work-entry-correction' || correction.version !== 1 ||
+                typeof correction.splitAtMidnight !== 'boolean' || !isSnapshot(correction.before) ||
+                !isSnapshot(correction.after)) {
+                return null;
+            }
+
+            for (const snapshot of [correction.before, correction.after]) {
+                if (!isTextOrNull(snapshot.start) || !isTextOrNull(snapshot.end) ||
+                    !isTextOrNull(snapshot.comment) || !isTextOrNull(snapshot.workingLocation) ||
+                    !(snapshot.isOnCall === null || typeof snapshot.isOnCall === 'boolean')) {
+                    return null;
+                }
+            }
+
+            return correction;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    getCorrectionSummary(correction, log) {
+        const split = correction.splitAtMidnight ?
+            ` (${I18n.t('auditLog.correction.splitAtMidnight')})` : '';
+        const reason = log.reason ? ` — ${log.reason}` : '';
+        return `${I18n.t('auditLog.correction.title')}${split}${reason}`;
+    }
+
+    renderDetails(log) {
+        const correction = this.parseCorrectionDetails(log.details);
+        if (!correction) return this.escapeHtml(log.details || '-');
+        return this.renderCorrectionDetails(correction);
+    }
+
+    renderCorrectionDetails(correction) {
+        const fields = ['start', 'end', 'comment', 'workingLocation', 'isOnCall'];
+        const rows = fields.map(field => `
+            <tr>
+                <th scope="row" style="text-align: left; padding: 0.4rem;">${this.escapeHtml(I18n.t(`auditLog.correction.${field}`))}</th>
+                <td style="padding: 0.4rem;">${this.escapeHtml(this.formatCorrectionValue(field, correction.before[field]))}</td>
+                <td style="padding: 0.4rem;">${this.escapeHtml(this.formatCorrectionValue(field, correction.after[field]))}</td>
+            </tr>
+        `).join('');
+        const split = correction.splitAtMidnight ?
+            `<p style="margin: 0 0 0.75rem;">${this.escapeHtml(I18n.t('auditLog.correction.splitAtMidnight'))}</p>` : '';
+
+        return `
+            <div class="correction-details">
+                <strong>${this.escapeHtml(I18n.t('auditLog.correction.title'))}</strong>
+                ${split}
+                <table style="width: 100%; border-collapse: collapse; margin-top: 0.5rem;">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th style="text-align: left; padding: 0.4rem;">${this.escapeHtml(I18n.t('auditLog.correction.before'))}</th>
+                            <th style="text-align: left; padding: 0.4rem;">${this.escapeHtml(I18n.t('auditLog.correction.after'))}</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    formatCorrectionValue(field, value) {
+        if (value === null || value === '') return I18n.t('auditLog.correction.notSet');
+        if (field === 'start' || field === 'end') return Format.dateTime(value) || I18n.t('auditLog.correction.notSet');
+        if (field === 'isOnCall') return I18n.t(value ? 'common.yes' : 'common.no');
+        if (field === 'workingLocation' && ['OFFICE', 'HOME_OFFICE', 'FIELD', 'REMOTE'].includes(value)) {
+            return I18n.t(`enums.workingLocation.${value}`);
+        }
+        return String(value);
     }
 
     escapeHtml(str) {

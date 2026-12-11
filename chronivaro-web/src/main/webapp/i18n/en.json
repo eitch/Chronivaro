@@ -827,7 +827,19 @@
     "paramName": "Changed Field",
     "oldValue": "Previous Value",
     "newValue": "New Value",
-    "details": "Details"
+    "details": "Details",
+    "correction": {
+      "title": "Work entry correction",
+      "splitAtMidnight": "Split at midnight",
+      "before": "Before",
+      "after": "After",
+      "start": "Start time",
+      "end": "End time",
+      "comment": "Comment",
+      "workingLocation": "Working location",
+      "isOnCall": "On call",
+      "notSet": "Not set"
+    }
   },
   "user": {
     "profile": "User Profile",

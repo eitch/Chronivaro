@@ -62,5 +62,12 @@ public class WebAuditLogUiTest {
 		assertTrue("AuditLogView must have data table", viewJs.contains("id=\"audit-table\""));
 		assertTrue("AuditLogView must have pagination controls", viewJs.contains("id=\"audit-prev-btn\"") && viewJs.contains("id=\"audit-next-btn\""));
 		assertTrue("AuditLogView must have detail inspection modal", viewJs.contains("id=\"audit-detail-modal\""));
+		assertTrue("AuditLogView must parse the versioned correction schema", viewJs.contains("parseCorrectionDetails(details)") &&
+				viewJs.contains("correction.version !== 1"));
+		assertTrue("AuditLogView must render correction details with escaped values",
+				viewJs.contains("renderCorrectionDetails(correction)") &&
+				viewJs.contains("this.escapeHtml(this.formatCorrectionValue(field, correction.before[field]))"));
+		assertTrue("AuditLogView must retain a text fallback for legacy details",
+				viewJs.contains("return this.escapeHtml(log.details || '-')"));
 	}
 }

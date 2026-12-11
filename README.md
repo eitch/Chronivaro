@@ -101,7 +101,10 @@ administrators.
   teams, locations, holiday calendars (including extensible CSV holiday import for formats like "fcal.ch DE"), absence
   types, global tenant parameters, and user self-service password management.
 - 🔒 **Security & Audit Logging**: Role-based access control (Employee, Supervisor, HR, Administrator), immutable
-  append-only audit trail logging all state transitions, approvals, and configuration changes.
+  append-only audit trail logging all state transitions, approvals, and configuration changes. Work-entry corrections
+  can be inspected in **Admin → Audit Log** by opening Details on a `CORRECT` event, which displays localized before/after
+  values for times, comments, working locations, and on-call state, including midnight splits. The REST `details` field
+  for corrections contains versioned JSON; older audit messages and other audit types remain readable as text.
 - 🚀 **Standalone Embedded Jetty Execution**: Executable standalone JAR (`chronivaro.jar`) with manifest classpath
   loading from `lib/` (and packaged distribution archive `chronivaro.tar.gz`) delivering frontend assets and REST API
   endpoints out-of-the-box.

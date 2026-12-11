@@ -1,6 +1,7 @@
 package ch.eitchnet.chronivaro.core.service;
 
 import ch.eitchnet.chronivaro.core.model.*;
+import com.google.gson.JsonObject;
 import li.strolch.exception.StrolchModelException;
 import li.strolch.model.Resource;
 import li.strolch.persistence.api.StrolchTransaction;
@@ -20,6 +21,9 @@ import static java.text.MessageFormat.format;
 public class CorrectWorkEntryService
 		extends AbstractService<CorrectWorkEntryService.CorrectWorkEntryArgument, ServiceResult> {
 
+	private static final String CORRECTION_DETAILS_TYPE = "work-entry-correction";
+	private static final int CORRECTION_DETAILS_VERSION = 1;
+
 	@Override
 	protected ServiceResult internalDoService(CorrectWorkEntryArgument arg) throws Exception {
 		DBC.PRE.assertNotEmpty("workEntryId must be set", arg.workEntryId);
@@ -34,6 +38,7 @@ public class CorrectWorkEntryService
 			ZonedDateTime oldEnd = workEntry.getDate(PARAM_END);
 			if (oldEnd != null && oldEnd.getYear() == 1970)
 				oldEnd = null;
+			JsonObject before = createCorrectionSnapshot(workEntry);
 
 			if (oldEnd != null && arg.end == null) {
 				throw new IllegalArgumentException("Work entry end time must be set for completed entries!");
@@ -106,8 +111,7 @@ public class CorrectWorkEntryService
 				String auditComment = arg.comment != null && !arg.comment.isBlank() ? arg.comment :
 						"Work entry corrected";
 				ChronivaroAuditHelper.audit(tx, TYPE_WORK_ENTRY, workEntry.getId(), AUDIT_ACTION_CORRECT, auditComment,
-						"Corrected running work entry " + workEntry.getId() + " for employee " + employee.getString(
-								PARAM_PERSONAL_NUMBER) + " (start: " + oldStart + " -> " + arg.start + ")");
+						createCorrectionDetails(before, workEntry, false));
 			} else {
 				if (arg.end.isBefore(arg.start) || arg.end.isEqual(arg.start)) {
 					throw new IllegalArgumentException("Work entry end time must be after start time!");
@@ -158,9 +162,7 @@ public class CorrectWorkEntryService
 							"Work entry corrected";
 					ChronivaroAuditHelper.audit(tx, TYPE_WORK_ENTRY, workEntry.getId(), AUDIT_ACTION_CORRECT,
 							auditComment,
-							format("Corrected work entry {0} for employee {1} (split at midnight: start: {2} -> {3}, end: {4} -> {5})",
-									workEntry.getId(), employee.getString(PARAM_PERSONAL_NUMBER), oldStart, arg.start,
-									oldEnd, midnight));
+							createCorrectionDetails(before, workEntry, true));
 
 					// 2. Create second entry on next day
 					Resource nextWorkDay = WorkDayHelper.getOrCreateWorkDay(tx, employee, arg.end);
@@ -226,9 +228,7 @@ public class CorrectWorkEntryService
 							"Work entry corrected";
 					ChronivaroAuditHelper.audit(tx, TYPE_WORK_ENTRY, workEntry.getId(), AUDIT_ACTION_CORRECT,
 							auditComment,
-							format("Corrected work entry {0} for employee {1} (start: {2} -> {3}, end: {4} -> {5})",
-									workEntry.getId(), employee.getString(PARAM_PERSONAL_NUMBER), oldStart, arg.start,
-									oldEnd, arg.end));
+							createCorrectionDetails(before, workEntry, false));
 				}
 			}
 
@@ -246,6 +246,38 @@ public class CorrectWorkEntryService
 	@Override
 	public ServiceResult getResultInstance() {
 		return new ServiceResult();
+	}
+
+	private static String createCorrectionDetails(JsonObject before, Resource workEntry, boolean splitAtMidnight) {
+		JsonObject details = new JsonObject();
+		details.addProperty("type", CORRECTION_DETAILS_TYPE);
+		details.addProperty("version", CORRECTION_DETAILS_VERSION);
+		details.addProperty("splitAtMidnight", splitAtMidnight);
+		details.add("before", before);
+		details.add("after", createCorrectionSnapshot(workEntry));
+		return details.toString();
+	}
+
+	private static JsonObject createCorrectionSnapshot(Resource workEntry) {
+		JsonObject snapshot = new JsonObject();
+		ZonedDateTime start = workEntry.getDate(PARAM_START);
+		ZonedDateTime end = workEntry.getDate(PARAM_END);
+		if (end != null && end.getYear() == 1970)
+			end = null;
+
+		snapshot.addProperty("start", start == null ? null : start.toOffsetDateTime().toString());
+		snapshot.addProperty("end", end == null ? null : end.toOffsetDateTime().toString());
+		snapshot.addProperty("comment", getOptionalString(workEntry, PARAM_COMMENT));
+		snapshot.addProperty("workingLocation", getOptionalString(workEntry, PARAM_WORKING_LOCATION));
+		snapshot.addProperty("isOnCall", workEntry.hasParameter(PARAM_IS_ON_CALL) ?
+				workEntry.getBoolean(PARAM_IS_ON_CALL) : null);
+		return snapshot;
+	}
+
+	private static String getOptionalString(Resource workEntry, String paramName) {
+		if (!workEntry.hasParameter(paramName) || workEntry.isParamEmpty(paramName))
+			return null;
+		return workEntry.getString(paramName);
 	}
 
 	public static class CorrectWorkEntryArgument extends ServiceArgument {

@@ -6,6 +6,7 @@ import ch.eitchnet.chronivaro.rest.dto.ErrorDto;
 import ch.eitchnet.chronivaro.rest.dto.PagedResultDto;
 import ch.eitchnet.chronivaro.rest.resource.ChronivaroRestHelper;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.MediaType;
@@ -219,6 +220,51 @@ public class AuditLogsResourceTest extends AbstractChronivaroRestfulTest {
 			assertEquals("2520", log.newValue());
 			assertEquals("test-corr-id-999", log.correlationId());
 			assertEquals("Target minutes adjusted", log.details());
+		}
+	}
+
+	@Test
+	public void shouldPreserveStructuredAndLegacyDetails() {
+		String structuredDetails = JsonParser.parseString("""
+				{"type":"work-entry-correction","version":1,"splitAtMidnight":false,
+				"before":{"start":null,"end":null,"comment":null,"workingLocation":null,"isOnCall":null},
+				"after":{"start":null,"end":null,"comment":null,"workingLocation":null,"isOnCall":null}}
+				""").toString();
+		Certificate adminCert = runtimeMock.getPrivilegeHandler().authenticate("admin", "admin".toCharArray());
+		try (StrolchTransaction tx = runtimeMock.openUserTx(adminCert, false)) {
+			ChronivaroAuditHelper.audit(tx, TYPE_WORK_ENTRY, "work-entry-json-1", AUDIT_ACTION_CORRECT,
+					"Correction reason", structuredDetails);
+			tx.commitOnClose();
+		}
+
+		try (Response response = target()
+				.path("chronivaro/v1/admin/audit-logs")
+				.queryParam("entityId", "work-entry-json-1")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", this.adminAuthToken)
+				.get()) {
+			assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+			List<AuditLogDto> logs = ChronivaroRestHelper
+					.createGson()
+					.fromJson(response.readEntity(String.class), new TypeToken<List<AuditLogDto>>() {
+					}.getType());
+			assertEquals(1, logs.size());
+			assertEquals(structuredDetails, logs.getFirst().details());
+		}
+
+		try (Response response = target()
+				.path("chronivaro/v1/admin/audit-logs")
+				.queryParam("entityId", "team-audit-1")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", this.adminAuthToken)
+				.get()) {
+			assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+			List<AuditLogDto> logs = ChronivaroRestHelper
+					.createGson()
+					.fromJson(response.readEntity(String.class), new TypeToken<List<AuditLogDto>>() {
+					}.getType());
+			assertEquals(1, logs.size());
+			assertEquals("Created Team 1 for testing", logs.getFirst().details());
 		}
 	}
 }
