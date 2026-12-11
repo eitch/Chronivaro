@@ -833,6 +833,15 @@ export default class MyAbsencesView {
                 state: directApprove ? 'APPROVED' : (managingOther ? 'SUBMITTED' : undefined)
             };
 
+            if (currentEditingAbsence?.state === 'APPROVED' && absenceTypeCode === 'VACATION'
+                    && startDate.substring(0, 4) !== endDate.substring(0, 4)) {
+                const accepted = await NotificationDialog.confirm(
+                    I18n.t('absences.confirmCrossYearVacationCorrection')
+                );
+                if (!accepted) return;
+                payload.acceptFutureEntitlement = true;
+            }
+
             try {
                 if (currentEditingAbsence) {
                     const empId = currentEditingAbsence.employeeId || this.selectedEmployeeId;

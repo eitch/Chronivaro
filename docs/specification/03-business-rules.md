@@ -116,6 +116,7 @@ Das Ferienguthaben wird als unveränderliches Journal (`VacationAccountEntry`) g
 - **Umrechnungsfaktor:** Ein voller Ferientag entspricht global konfigurierbar `480` Minuten (8 Stunden). Dieser Wert ist unabhängig von der individuellen täglichen Sollzeit eines Mitarbeiters.
 - **Anspruchsjahr:** Entspricht dem Kalenderjahr (`1. Januar` bis `31. Dezember`).
 - **Initialbuchung:** Für bestehende Mitarbeitende wird der Jahresanspruch per `1. Januar` als `ENTITLEMENT`-Journaleintrag gutgeschrieben.
+- **Automatic crediting:** At application startup and daily at 01:00 Europe/Zurich, missing entitlements for the current and following calendar years are created idempotently. Existing entries remain unchanged.
 
 ### 6.2 Eintritt unter dem Jahr und Onboarding mit Altdaten
 
@@ -144,11 +145,14 @@ $$\text{Anspruch (Minuten)} = \text{round}\left( 25 \times 480 \times \frac{\tex
 - Übertragene Ferien verfallen im Standard nicht (`EXPIRY` nur bei expliziter administrativer Buchung).
 - **FIFO-Verbrauch:** Beim Ferienbezug wird stets das älteste verfügbare Guthaben zuerst verbraucht.
 
-### 6.6 Ferienbezug, Stornierung und Verbot negativer Feriensaldi
+### 6.6 Vacation Usage, Cross-Year Allocation, and Cancellation
 
-- Nur der vorkonfigurierte Abwesenheitstyp mit dem Code `VACATION` erzeugt `USAGE`-Buchungen auf dem Ferienkonto.
-- **Verbot negativer Saldi:** Die Genehmigung eines Ferienantrags wird blockiert, wenn der Bezug das verfügbare Ferienguthaben übersteigen würde. Negative Feriensaldi sind unzulässig.
-- **Stornierung genehmigter Ferien (Rückerstattung):** Wird ein genehmigter Ferienbezug (`APPROVED`) in einer offenen Periode storniert, wechselt die `Absence` in den Status `CANCELLED`. Das System bucht unverzüglich eine automatische `CORRECTION`-Gutschrift im `VacationAccountEntry`-Journal in Höhe der exakt zuvor per `USAGE` abgebuchten Minuten (`amountMinutes = +bezogene Minuten`, `relatedAbsenceId = absenceId`). Dadurch wird der Feriensaldo vollständig wiederhergestellt. Stornierte Abwesenheiten werden zudem aus allen Kalendern (`AbsenceCalendarView`) entfernt.
+- Only the configured vacation absence type (`VACATION`) creates `USAGE` entries in the vacation account journal.
+- Requests spanning calendar years are split by the actual vacation minutes in each year, using the employee's schedule and holiday calendar.
+- When an earlier year's balance is insufficient, approval may allocate the deficit to the following year's account only when that year's entitlement has been credited and the remaining account balance can cover both the requested usage and already-booked absences. The approver must explicitly confirm the amount and year shown in the approval queue. Missing entitlement or insufficient balance blocks approval; no account year may become negative.
+- Direct approval cannot implicitly borrow from a future year; the request must go through the approval workflow. Each usage journal entry is dated in the year-specific account it charges.
+- A following year's carry-over reflects the preceding year's actual remaining balance, so late bookings are not double-counted against a stale snapshot.
+- Cancelling an approved vacation (`APPROVED`) in an open period changes the absence to `CANCELLED` and adds a `CORRECTION` refund for each original year-specific usage entry (`amountMinutes = +used minutes`, `relatedAbsenceId = absenceId`). The cancellation restores each account year and removes the absence from calendars (`AbsenceCalendarView`).
 
 ### 6.7 Manuelle Ferienkorrekturen und Administrator-Selbstgenehmigung
 
@@ -211,7 +215,7 @@ Folgende Zustände sind unzulässig und führen zur Ablehnung der Aktion mit sta
 6. **Ungültige Abwesenheitsdauer:** Erfassung einer Dauerart, die im `AbsenceType` (`allowedDurations`) nicht zugelassen ist.
 7. **Unberechtigter Zugriff:** Schreib- oder Leseversuche ausserhalb der eigenen Berechtigungs- oder Teamgrenzen.
 8. **Modifikation gesperrter Perioden:** Änderungen an Zeitbuchungen in Perioden mit Status `APPROVED` oder `LOCKED` (erfordern vorherige Wiedereröffnung).
-9. **Unzureichendes Ferienguthaben:** Ferienanträge oder -genehmigungen, die zu einem negativen Feriensaldo führen würden.
+9. **Insufficient vacation balance:** Vacation requests or approvals for which available balances and explicitly accepted future-year entitlements are insufficient.
 10. **Fehlender Arbeitsplan:** Fehlende `EmploymentScheduleVersion` für einen relevanten Arbeitstag.
 11. **Unzulässige Selbstgenehmigung:** Versuch der Genehmigung eigener Abwesenheitsanträge oder eigener Monatsabschlüsse (`TimePeriod`) durch Benutzer ohne Administratorrolle (`Admin`, `Administrator`, `StrolchAdmin`, `PrivilegeAdmin`).
 

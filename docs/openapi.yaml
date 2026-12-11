@@ -1391,7 +1391,7 @@ paths:
   /chronivaro/v1/absences/{id}/approve:
     post:
       summary: Approve absence
-      description: Approves a pending absence request (supervisor/admin action). Supports optimistic concurrency via `If-Match`.
+      description: Approves a pending absence request. Vacation approval may require explicit acceptance of future-year entitlement use. Supports optimistic concurrency via `If-Match`.
       operationId: approveAbsence
       tags:
         - Absences
@@ -1406,6 +1406,12 @@ paths:
           schema:
             type: string
         - $ref: '#/components/parameters/IfMatchParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbsenceApprovalRequestDto'
       responses:
         '200':
           description: Absence approved successfully
@@ -1458,6 +1464,55 @@ paths:
       responses:
         '200':
           description: Absence rejected successfully
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbsenceDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /chronivaro/v1/approvals/absences/{id}/approve:
+    post:
+      summary: Approve submitted absence
+      description: Approves a submitted absence from the approval queue. Future-year vacation usage requires explicit acceptance.
+      operationId: approveSubmittedAbsence
+      tags:
+        - Approvals
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Absence identifier
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IfMatchParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbsenceApprovalRequestDto'
+      responses:
+        '200':
+          description: Absence approved successfully
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -2959,11 +3014,11 @@ paths:
         - BearerAuth: []
       parameters:
         - name: id
-        in: path
-        required: true
-        description: Holiday calendar identifier
-        schema:
-          type: string
+          in: path
+          required: true
+          description: Holiday calendar identifier
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -4214,6 +4269,15 @@ components:
           type: string
           example: 'Approved based on team coverage agreement'
 
+    AbsenceApprovalRequestDto:
+      type: object
+      properties:
+        acceptFutureEntitlement:
+          type: boolean
+          default: false
+          description: Explicitly accept the future-year vacation allocation shown in the submitted-absence preview.
+          example: true
+
     VersionDto:
       type: object
       properties:
@@ -5124,8 +5188,8 @@ components:
           example: '2026-08-22T23:59:59+02:00'
         durationType:
           type: string
-          enum: [DAYS, HALF_DAY, HOURS]
-          example: 'DAYS'
+          enum: [FULL_DAY, HALF_DAY, HOURS]
+          example: 'FULL_DAY'
         dayPart:
           type: string
           enum: [MORNING, AFTERNOON]
@@ -5141,7 +5205,7 @@ components:
           example: 'Summer vacation'
         state:
           type: string
-          enum: [REQUESTED, APPROVED, REJECTED, CANCELLED]
+          enum: [DRAFT, SUBMITTED, APPROVED, REJECTED, CANCELLED]
           example: 'APPROVED'
         createdBy:
           type: string
@@ -5150,6 +5214,50 @@ components:
         modified:
           type: boolean
           example: false
+        vacationAllocation:
+          allOf:
+            - $ref: '#/components/schemas/VacationAllocationPreviewDto'
+          nullable: true
+        acceptFutureEntitlement:
+          type: boolean
+          default: false
+
+    VacationAllocationPreviewDto:
+      type: object
+      properties:
+        totalMinutes:
+          type: integer
+          example: 960
+        requestedMinutesByYear:
+          type: object
+          additionalProperties:
+            type: integer
+          example:
+            "2026": 480
+            "2027": 480
+        chargedMinutesByYear:
+          type: object
+          additionalProperties:
+            type: integer
+          example:
+            "2026": 240
+            "2027": 720
+        borrowedMinutesByYear:
+          type: object
+          additionalProperties:
+            type: integer
+          example:
+            "2027": 240
+        borrowedMinutes:
+          type: integer
+          example: 240
+        missingEntitlementYear:
+          type: integer
+          nullable: true
+          example: null
+        insufficientMinutes:
+          type: integer
+          example: 0
 
     AbsenceCreateDto:
       type: object
@@ -5176,8 +5284,8 @@ components:
           example: '2026-08-22T23:59:59+02:00'
         durationType:
           type: string
-          enum: [DAYS, HALF_DAY, HOURS]
-          example: 'DAYS'
+          enum: [FULL_DAY, HALF_DAY, HOURS]
+          example: 'FULL_DAY'
         dayPart:
           type: string
           enum: [MORNING, AFTERNOON]

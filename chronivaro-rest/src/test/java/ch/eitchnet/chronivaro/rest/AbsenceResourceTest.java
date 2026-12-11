@@ -1,5 +1,6 @@
 package ch.eitchnet.chronivaro.rest;
 
+import ch.eitchnet.chronivaro.core.service.CreditVacationEntitlementService;
 import ch.eitchnet.chronivaro.rest.dto.AbsenceDto;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -33,6 +34,12 @@ public class AbsenceResourceTest extends AbstractChronivaroRestfulTest {
 	public void shouldCreateAndGetEmployeeAbsences() {
 		String authToken = authenticate();
 		String employeeId = "employee_emp";
+		CreditVacationEntitlementService.CreditVacationEntitlementArgument creditArg =
+				new CreditVacationEntitlementService.CreditVacationEntitlementArgument();
+		creditArg.employeeId = employeeId;
+		creditArg.year = 2026;
+		runtimeMock.getServiceHandler().doService(runtimeMock.loginAdmin(), new CreditVacationEntitlementService(),
+				creditArg);
 
 		// 1. Create Absence for Employee as Admin (direct approved)
 		JsonObject payload = new JsonObject();

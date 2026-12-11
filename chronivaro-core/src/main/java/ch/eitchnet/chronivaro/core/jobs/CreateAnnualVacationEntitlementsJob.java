@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 public class CreateAnnualVacationEntitlementsJob extends StrolchJob {
 
 	public static final String JOB_ID = CreateAnnualVacationEntitlementsJob.class.getSimpleName();
-	public static final String CRON_EXPRESSION = "0 0 1 11 *";
+	public static final String CRON_EXPRESSION = "0 1 * * *";
 
 	private static final Logger logger = LoggerFactory.getLogger(CreateAnnualVacationEntitlementsJob.class);
 
@@ -35,7 +35,8 @@ public class CreateAnnualVacationEntitlementsJob extends StrolchJob {
 
 		CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsResult result =
 				(CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsResult) serviceResult;
-		logger.info("Created {} annual vacation entitlement entries for year {}", result.createdEntriesCount,
-				result.targetYear);
+		logger.info("Processed annual vacation entitlements for {} employees ({} entries created, {} existing) "
+				+ "for years {} and {}", result.eligibleEmployeesCount, result.createdEntriesCount,
+				result.existingEntriesCount, result.targetYear - 1, result.targetYear);
 	}
 }

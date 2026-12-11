@@ -12,6 +12,7 @@ import li.strolch.service.api.AbstractService;
 import li.strolch.service.api.ServiceResult;
 import li.strolch.utils.dbc.DBC;
 
+import java.util.List;
 import java.util.Optional;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
@@ -25,7 +26,7 @@ public class CancelAbsenceService extends AbstractService<StringArgument, Servic
 	protected ServiceResult internalDoService(StringArgument arg) throws Exception {
 		DBC.PRE.assertNotEmpty("absenceId must be set", arg.value);
 
-		try (StrolchTransaction tx = openArgOrUserTx(arg)) {
+		try (StrolchTransaction tx = openArgOrUserTx(arg).rollbackOnFailure()) {
 			Resource absence = tx.getResourceBy(TYPE_ABSENCE, arg.value, true);
 			tx.readLock(absence);
 
@@ -76,24 +77,25 @@ public class CancelAbsenceService extends AbstractService<StringArgument, Servic
 			if (oldState.equals(STATE_APPROVED)) {
 				if (VacationHelper.isVacationAbsence(tx, absence)) {
 					String absenceId = absence.getId();
-					int totalMinutes = tx
+					List<Resource> usageEntries = tx
 							.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 							.filter(entry -> entry.hasRelation(PARAM_ABSENCE) && absenceId.equals(
 									entry.getRelationId(PARAM_ABSENCE)))
 							.filter(entry -> VACATION_USAGE.equals(entry.getString(PARAM_VACATION_TYPE)))
-							.mapToInt(entry -> entry.getInteger(PARAM_VALUE) < 0 ? -entry.getInteger(PARAM_VALUE) : 0)
-							.sum();
+							.filter(entry -> entry.getInteger(PARAM_VALUE) < 0)
+							.toList();
 
-					if (totalMinutes > 0) {
+					for (Resource usageEntry : usageEntries) {
+						int refundMinutes = -usageEntry.getInteger(PARAM_VALUE);
 						Resource entry = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
-						entry.setName("Vacation Cancellation for absense " + absence.getName());
+						entry.setName("Vacation Cancellation for absence " + absence.getName());
 
 						entry.setRelation(PARAM_EMPLOYEE, employee);
 						entry.setRelation(PARAM_ABSENCE, absence);
-						entry.setDate(PARAM_DATE, absence.getDate(PARAM_START));
+						entry.setDate(PARAM_DATE, usageEntry.getDate(PARAM_DATE));
 						entry.setDate(PARAM_CREATED_AT, java.time.ZonedDateTime.now());
 						entry.setString(PARAM_VACATION_TYPE, VACATION_CORRECTION);
-						entry.setInteger(PARAM_VALUE, totalMinutes);
+						entry.setInteger(PARAM_VALUE, refundMinutes);
 						entry.setString(PARAM_COMMENT, "Vacation cancellation refund for absence " + absence.getName());
 						entry.setString(PARAM_CREATED_BY, tx.getCertificate().getUsername());
 
@@ -101,7 +103,7 @@ public class CancelAbsenceService extends AbstractService<StringArgument, Servic
 						tx.add(entry);
 						ChronivaroAuditHelper.audit(tx, TYPE_VACATION_ACCOUNT_ENTRY, entry.getId(), AUDIT_ACTION_CREATE,
 								format("Created vacation cancellation refund entry for absence {0} ({1} minutes)",
-										absence.getName(), totalMinutes));
+										absence.getName(), refundMinutes));
 					}
 				}
 			}

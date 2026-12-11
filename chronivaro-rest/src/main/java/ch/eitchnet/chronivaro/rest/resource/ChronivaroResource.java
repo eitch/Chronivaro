@@ -652,6 +652,7 @@ public class ChronivaroResource {
 		arg.dayPart = dto.dayPart();
 		arg.minutes = dto.minutes();
 		arg.comment = dto.comment();
+		arg.acceptFutureEntitlement = dto.acceptFutureEntitlement();
 
 		ServiceResult result = serviceHandler.doService(cert, new UpdateAbsenceService(), arg);
 		if (result.isOk()) {
@@ -736,6 +737,7 @@ public class ChronivaroResource {
 		arg.dayPart = dto.dayPart();
 		arg.minutes = dto.minutes();
 		arg.comment = dto.comment();
+		arg.acceptFutureEntitlement = dto.acceptFutureEntitlement();
 
 		ServiceResult result = serviceHandler.doService(cert, new UpdateAbsenceService(), arg);
 		if (result.isOk()) {

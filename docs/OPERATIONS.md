@@ -494,6 +494,14 @@ Once registration is initiated:
      - View live daily and monthly target vs. actual time balances.
      - Submit absence requests (e.g., vacation days) for supervisor approval.
 
+### 3.4 Vacation Entitlements and Cross-Year Requests
+
+- Chronivaro creates any missing entitlement entries for the current and following calendar years when the application starts and daily at 01:00 Europe/Zurich. Existing entitlement entries are left unchanged; the job also fills gaps after a deployment or restart.
+- A `VACATION` absence may span 31 December. Vacation minutes are calculated using the employee's schedule and holiday calendar, then charged to the corresponding calendar-year accounts.
+- If the request exceeds the balance in an earlier year, the approver can confirm use of the following year's credited entitlement. The approval queue shows the amount and account year before confirmation. Approval is blocked if a required future-year entitlement is missing or the remaining credited balance is insufficient.
+- Directly approved absences cannot silently borrow from a future year; submit the request for approval instead. Cancelling an approved cross-year absence refunds each year's account separately.
+- The following year's carry-over reflects the preceding year's actual remaining balance, including approved usage booked after an earlier carry-over snapshot.
+
 ---
 
 ## 4. Health Checks & Monitoring

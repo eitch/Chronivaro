@@ -934,6 +934,9 @@ public class AbsenceServiceTest {
 				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, false));
 		assertFalse(withoutConfirmation.getMessage(), withoutConfirmation.isOk());
 		assertTrue(withoutConfirmation.getMessage(), withoutConfirmation.getMessage().contains("confirmation"));
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(STATE_SUBMITTED, tx.getResourceBy(TYPE_ABSENCE, absenceId, true).getString(PARAM_STATE));
+		}
 
 		ServiceResult approveResult = serviceHandler.doService(certificate, new ApproveAbsenceService(),
 				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, true));
@@ -951,7 +954,7 @@ public class AbsenceServiceTest {
 		assertTrue(cancelResult.getMessage(), cancelResult.isOk());
 		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
 			assertEquals(240, VacationHelper.getVacationAccountSummary(tx, employeeId, 2026).remainingMinutes());
-			assertEquals(960, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
+			assertEquals(1200, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
 		}
 	}
 
@@ -976,6 +979,78 @@ public class AbsenceServiceTest {
 
 		assertFalse(result.getMessage(), result.isOk());
 		assertTrue(result.getMessage(), result.getMessage().contains("20 minutes"));
+	}
+
+	@Test
+	public void shouldReconcileStaleCarryOverSnapshotAndBookedFutureUsage() {
+		String employeeId = "emp-cross-year-stale-carry-over";
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			createHolidayWeekEmployee(tx, employeeId);
+		tx.commitOnClose();
+		}
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			Resource employee = tx.getResourceBy(TYPE_EMPLOYEE, employeeId, true);
+			Resource currentEntitlement = VacationHelper.findEntitlementEntry(tx, employeeId, 2026)
+					.orElseThrow()
+					.getClone();
+			currentEntitlement.setInteger(PARAM_VALUE, 480);
+			tx.update(currentEntitlement);
+
+			addVacationAccountEntry(tx, employee, "Existing 2026 usage", "2026-12-01T00:00:00+01:00[Europe/Zurich]",
+					VACATION_USAGE, -240);
+			addVacationAccountEntry(tx, employee, "Vacation Carry-Over 2027 (Stale)",
+					"2027-01-01T00:00:00+01:00[Europe/Zurich]",
+					VACATION_CARRY_OVER, 480);
+			addVacationAccountEntry(tx, employee, "2027 entitlement", "2027-01-01T00:00:00+01:00[Europe/Zurich]",
+					VACATION_ENTITLEMENT, 960);
+			addVacationAccountEntry(tx, employee, "Already booked 2027 usage",
+					"2027-01-05T00:00:00+01:00[Europe/Zurich]", VACATION_USAGE, -100);
+
+			Resource calendar = tx.getResourceBy(TYPE_HOLIDAY_CALENDAR, "calendar-" + employeeId, true);
+			addHoliday(tx, calendar, "holiday-new-year-stale-" + employeeId, "2027-01-01T00:00:00Z", 1.0);
+			tx.commitOnClose();
+		}
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(1100, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
+		}
+
+		String absenceId = requestCrossYearVacationAbsence(employeeId);
+		ServiceResult result = runtimeMock.getServiceHandler().doService(certificate, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, true));
+		assertTrue(result.getMessage(), result.isOk());
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(-240, vacationUsageForYear(tx, employeeId, absenceId, 2026));
+			assertEquals(-720, vacationUsageForYear(tx, employeeId, absenceId, 2027));
+			assertEquals(0, VacationHelper.getVacationAccountSummary(tx, employeeId, 2026).remainingMinutes());
+			assertEquals(140, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
+		}
+	}
+
+	@Test
+	public void shouldNotAllowDirectApprovalToBorrowFutureEntitlement() {
+		String employeeId = "emp-cross-year-direct-approval";
+		prepareCrossYearVacationEmployee(employeeId, 240, 960);
+
+		RequestAbsenceService.RequestAbsenceArgument arg = new RequestAbsenceService.RequestAbsenceArgument();
+		arg.employeeId = employeeId;
+		arg.absenceTypeCode = "VACATION";
+		arg.start = ZonedDateTime.parse("2026-12-31T00:00:00+01:00[Europe/Zurich]");
+		arg.end = ZonedDateTime.parse("2027-01-04T23:59:59+01:00[Europe/Zurich]");
+		arg.durationType = DURATION_FULL_DAY;
+		arg.directApprove = true;
+		li.strolch.service.StringResult result = runtimeMock.getServiceHandler()
+				.doService(certificate, new RequestAbsenceService(), arg);
+
+		assertFalse(result.getMessage(), result.isOk());
+		assertTrue(result.getMessage(), result.getMessage().contains("Direct approval cannot borrow"));
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(0, tx.streamResources(TYPE_ABSENCE)
+					.filter(absence -> employeeId.equals(absence.getRelationId(PARAM_EMPLOYEE)))
+					.count());
+		}
 	}
 
 	@Test
@@ -1087,14 +1162,26 @@ public class AbsenceServiceTest {
 
 	private String createCrossYearVacationAbsence(String employeeId, int currentYearBalance,
 			Integer nextYearEntitlement) {
+		prepareCrossYearVacationEmployee(employeeId, currentYearBalance, nextYearEntitlement);
+		return requestCrossYearVacationAbsence(employeeId);
+	}
+
+	private void prepareCrossYearVacationEmployee(String employeeId, int currentYearBalance,
+			Integer nextYearEntitlement) {
 		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
-			Resource employee = createHolidayWeekEmployee(tx, employeeId);
+			createHolidayWeekEmployee(tx, employeeId);
+			tx.commitOnClose();
+		}
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			Resource employee = tx.getResourceBy(TYPE_EMPLOYEE, employeeId, true);
 			Resource currentYearEntitlement = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 					.filter(entry -> employeeId.equals(entry.getRelationId(PARAM_EMPLOYEE)))
 					.filter(entry -> VACATION_ENTITLEMENT.equals(entry.getString(PARAM_VACATION_TYPE)))
 					.filter(entry -> entry.getDate(PARAM_DATE).getYear() == 2026)
 					.findFirst()
-					.orElseThrow();
+					.orElseThrow()
+					.getClone();
 			currentYearEntitlement.setInteger(PARAM_VALUE, currentYearBalance);
 			tx.update(currentYearEntitlement);
 
@@ -1113,17 +1200,35 @@ public class AbsenceServiceTest {
 			addHoliday(tx, calendar, "holiday-new-year-" + employeeId, "2027-01-01T00:00:00Z", 1.0);
 			tx.commitOnClose();
 		}
+	}
 
+	private String requestCrossYearVacationAbsence(String employeeId) {
+		return requestCrossYearVacationAbsence(employeeId, false);
+	}
+
+	private String requestCrossYearVacationAbsence(String employeeId, boolean directApprove) {
 		RequestAbsenceService.RequestAbsenceArgument arg = new RequestAbsenceService.RequestAbsenceArgument();
 		arg.employeeId = employeeId;
 		arg.absenceTypeCode = "VACATION";
 		arg.start = ZonedDateTime.parse("2026-12-31T00:00:00+01:00[Europe/Zurich]");
 		arg.end = ZonedDateTime.parse("2027-01-04T23:59:59+01:00[Europe/Zurich]");
 		arg.durationType = DURATION_FULL_DAY;
+		arg.directApprove = directApprove;
 		li.strolch.service.StringResult result = runtimeMock.getServiceHandler()
 				.doService(certificate, new RequestAbsenceService(), arg);
 		assertTrue(result.getMessage(), result.isOk());
 		return result.getValue();
+	}
+
+	private void addVacationAccountEntry(StrolchTransaction tx, Resource employee, String name, String date,
+			String vacationType, int minutes) {
+		Resource entry = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
+		entry.setName(name);
+		entry.setRelation(PARAM_EMPLOYEE, employee);
+		entry.setDate(PARAM_DATE, ZonedDateTime.parse(date));
+		entry.setString(PARAM_VACATION_TYPE, vacationType);
+		entry.setInteger(PARAM_VALUE, minutes);
+		tx.add(entry);
 	}
 
 	private int vacationUsageForYear(StrolchTransaction tx, String employeeId, String absenceId, int year) {

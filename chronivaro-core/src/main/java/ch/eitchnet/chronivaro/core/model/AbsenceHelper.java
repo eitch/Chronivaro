@@ -4,6 +4,8 @@ import li.strolch.model.Resource;
 import li.strolch.persistence.api.StrolchTransaction;
 
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
 
@@ -74,13 +76,23 @@ public class AbsenceHelper {
 	}
 
 	public static int getVacationMinutes(StrolchTransaction tx, String employeeId, Resource absence) {
+		return getVacationMinutesByYear(tx, employeeId, absence).values().stream().mapToInt(Integer::intValue).sum();
+	}
+
+	public static Map<Integer, Integer> getVacationMinutesByYear(StrolchTransaction tx, String employeeId,
+			Resource absence) {
 		LocalDate start = absence.getDate(PARAM_START).toLocalDate();
 		LocalDate end = absence.getDate(PARAM_END).toLocalDate();
-		int totalMinutes = 0;
+		Map<Integer, Integer> minutesByYear = new TreeMap<>();
+		for (int year = start.getYear(); year <= end.getYear(); year++)
+			minutesByYear.put(year, 0);
+
 		for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
-			totalMinutes += getVacationMinutesForDay(tx, employeeId, absence, date);
+			int year = date.getYear();
+			int minutes = getVacationMinutesForDay(tx, employeeId, absence, date);
+			minutesByYear.merge(year, minutes, Integer::sum);
 		}
-		return totalMinutes;
+		return minutesByYear;
 	}
 
 	public static int getVacationMinutesForDay(StrolchTransaction tx, String employeeId, Resource absence,

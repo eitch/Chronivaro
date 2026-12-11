@@ -46,9 +46,10 @@ export default class ApprovalsApi {
 		return await Rest.get(url);
 	}
 
-	static async approveAbsence(absenceId, etag = null) {
+	static async approveAbsence(absenceId, etag = null, acceptFutureEntitlement = false) {
 		const headers = etag ? {'If-Match': etag} : {};
-		return await Rest.post(`rest/chronivaro/v1/approvals/absences/${encodeURIComponent(absenceId)}/approve`, {}, headers);
+		return await Rest.post(`rest/chronivaro/v1/approvals/absences/${encodeURIComponent(absenceId)}/approve`,
+			{acceptFutureEntitlement}, headers);
 	}
 
 	static async rejectAbsence(absenceId, comment, etag = null) {

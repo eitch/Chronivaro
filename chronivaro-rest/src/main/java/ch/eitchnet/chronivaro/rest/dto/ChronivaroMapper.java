@@ -2,6 +2,7 @@ package ch.eitchnet.chronivaro.rest.dto;
 
 import ch.eitchnet.chronivaro.core.model.DaySummary;
 import ch.eitchnet.chronivaro.core.model.MonthSummary;
+import ch.eitchnet.chronivaro.core.model.VacationHelper;
 import ch.eitchnet.chronivaro.core.model.WorkingLocation;
 import ch.eitchnet.chronivaro.core.service.PresenceService;
 import li.strolch.model.Resource;
@@ -76,13 +77,23 @@ public class ChronivaroMapper {
 
 		String createdBy = absence.hasParameter(PARAM_CREATED_BY) ? absence.getString(PARAM_CREATED_BY) : null;
 		boolean modified = ch.eitchnet.chronivaro.core.model.ChronivaroVersionHelper.isModified(absence);
+		AbsenceDto.VacationAllocationPreview vacationAllocation = null;
+		if (STATE_SUBMITTED.equals(absence.getString(PARAM_STATE)) && VacationHelper.isVacationAbsence(tx, absence)) {
+			VacationHelper.VacationUsageAllocation allocation = VacationHelper.getVacationUsageAllocation(tx, employeeId,
+					absence);
+			vacationAllocation = new AbsenceDto.VacationAllocationPreview(allocation.totalMinutes(),
+					allocation.requestedMinutesByYear(), allocation.chargedMinutesByYear(),
+					allocation.borrowedMinutesByYear(), allocation.borrowedMinutes(),
+					allocation.missingEntitlementYear(), allocation.insufficientMinutes());
+		}
 
 		return new AbsenceDto(absence.getId(), employeeId, employeeName, personalNumber, teamName, absenceTypeCode,
 				absenceTypeName, absence.getDate(PARAM_START), absence.getDate(PARAM_END),
 				absence.getString(PARAM_DURATION_TYPE),
 				absence.hasParameter(PARAM_DAY_PART) ? absence.getString(PARAM_DAY_PART) : null,
 				absence.hasParameter(PARAM_MINUTES) ? absence.getInteger(PARAM_MINUTES) : null,
-				absence.getString(PARAM_COMMENT), absence.getString(PARAM_STATE), createdBy, modified);
+				absence.getString(PARAM_COMMENT), absence.getString(PARAM_STATE), createdBy, modified, vacationAllocation,
+				false);
 	}
 
 	public static AbsenceDto toDto(StrolchTransaction tx, Resource absence) {

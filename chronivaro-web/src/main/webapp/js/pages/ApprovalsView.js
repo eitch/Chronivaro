@@ -507,14 +507,44 @@ export default class ApprovalsView {
 	async handleApproveAbsence(absence, container) {
 		const empDisplayName = absence.employeeName || absence.employeeId;
 		const typeDisplayName = absence.absenceTypeName || absence.absenceTypeCode;
+		const allocation = absence.vacationAllocation;
+		if (allocation?.missingEntitlementYear) {
+			await NotificationDialog.error(I18n.t('approvals.missingNextYearEntitlement', {
+				year: allocation.missingEntitlementYear
+			}));
+			return;
+		}
+		if (allocation?.insufficientMinutes > 0) {
+			await NotificationDialog.error(I18n.t('approvals.insufficientVacationBalance', {
+				minutes: Format.duration(allocation.insufficientMinutes)
+			}));
+			return;
+		}
+		const borrowedMinutes = allocation?.borrowedMinutes || 0;
+		const borrowedAllocations = Object.entries(allocation?.borrowedMinutesByYear || {})
+			.filter(([, minutes]) => minutes > 0)
+			.map(([year, minutes]) => `${year}: ${Format.duration(minutes)}`)
+			.join(', ');
+		const confirmationMessage = borrowedMinutes > 0
+			? I18n.t('approvals.confirmApproveAbsenceWithFutureEntitlement', {
+				employee: empDisplayName,
+				type: typeDisplayName,
+				date: Format.date(absence.start),
+				allocations: borrowedAllocations
+			})
+			: I18n.t('approvals.confirmApproveAbsence', {
+				employee: empDisplayName,
+				type: typeDisplayName,
+				date: Format.date(absence.start)
+			});
 		const confirmed = await NotificationDialog.confirm(
-			I18n.t('approvals.confirmApproveAbsence', { employee: empDisplayName, type: typeDisplayName, date: Format.date(absence.start) }),
+			confirmationMessage,
 			I18n.t('approvals.approveAbsenceTitle')
 		);
 		if (!confirmed) return;
 
 		try {
-			await ApprovalsApi.approveAbsence(absence.id);
+			await ApprovalsApi.approveAbsence(absence.id, null, borrowedMinutes > 0);
 			await NotificationDialog.info(I18n.t('approvals.absenceApprovedSuccess'), I18n.t('common.success'));
 			await this.loadAbsences(container);
 		} catch (err) {

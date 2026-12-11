@@ -184,6 +184,7 @@ public class WebSupervisorApprovalsUiTest extends AbstractChronivaroRestfulTest 
 		assertTrue("ApprovalsApi must provide rejectPeriod", apiContent.contains("rejectPeriod"));
 		assertTrue("ApprovalsApi must provide getSubmittedAbsences", apiContent.contains("getSubmittedAbsences"));
 		assertTrue("ApprovalsApi must provide approveAbsence", apiContent.contains("approveAbsence"));
+		assertTrue("ApprovalsApi must send future-entitlement confirmation", apiContent.contains("acceptFutureEntitlement"));
 		assertTrue("ApprovalsApi must provide rejectAbsence", apiContent.contains("rejectAbsence"));
 
 		File approvalsViewJs = new File(webDir, "js/pages/ApprovalsView.js");
@@ -194,6 +195,10 @@ public class WebSupervisorApprovalsUiTest extends AbstractChronivaroRestfulTest 
 		assertTrue("View must contain periods table", viewContent.contains("periods-table"));
 		assertTrue("View must contain filter bars", viewContent.contains("absences-filter-bar") && viewContent.contains("periods-filter-bar"));
 		assertTrue("View must contain pagination bars", viewContent.contains("absences-pagination") && viewContent.contains("periods-pagination"));
+		assertTrue("View must block absences missing next-year entitlement",
+				viewContent.contains("allocation?.missingEntitlementYear"));
+		assertTrue("View must warn before using future-year entitlement",
+				viewContent.contains("confirmApproveAbsenceWithFutureEntitlement"));
 	}
 
 	@Test
@@ -220,6 +225,9 @@ public class WebSupervisorApprovalsUiTest extends AbstractChronivaroRestfulTest 
 			assertEquals(200, response.getStatus());
 			AbsenceDto dto = ChronivaroRestHelper.createGson().fromJson(response.readEntity(String.class), AbsenceDto.class);
 			abs1Id = dto.id();
+			assertNotNull("Submitted vacation requests must include an allocation preview", dto.vacationAllocation());
+			assertTrue(dto.vacationAllocation().requestedMinutesByYear().containsKey(2026));
+			assertEquals(Integer.valueOf(480), dto.vacationAllocation().requestedMinutesByYear().get(2026));
 		}
 
 		// 2. Supervisor retrieves pending absences queue
@@ -232,13 +240,14 @@ public class WebSupervisorApprovalsUiTest extends AbstractChronivaroRestfulTest 
 			String json = res.readEntity(String.class);
 			assertTrue("Must contain absence ID", json.contains(abs1Id));
 			assertTrue("Must contain employeeId", json.contains("employee_emp"));
+			assertTrue("Approval queue must include the vacation allocation preview", json.contains("vacationAllocation"));
 		}
 
 		// 3. Supervisor approves absence
 		try (Response approveRes = target().path("/chronivaro/v1/approvals/absences/" + abs1Id + "/approve")
 				.request(MediaType.APPLICATION_JSON)
 				.header(HttpHeaders.AUTHORIZATION, supervisorToken)
-				.post(Entity.json("{}"))) {
+				.post(Entity.json("{\"acceptFutureEntitlement\":true}"))) {
 			assertEquals(Response.Status.OK.getStatusCode(), approveRes.getStatus());
 			AbsenceDto approvedDto = ChronivaroRestHelper.createGson().fromJson(
 					approveRes.readEntity(String.class), AbsenceDto.class);

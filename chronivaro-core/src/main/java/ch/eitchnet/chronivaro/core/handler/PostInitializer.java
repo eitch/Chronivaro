@@ -36,6 +36,9 @@ public class PostInitializer extends SimplePostInitializer {
 					ZonedDateTime.now(ZoneId.of("Europe/Zurich")).plusMinutes(1));
 			jobsHandler.register(job).schedule();
 		}
+		CreateAnnualVacationEntitlementsJob startupJob = new CreateAnnualVacationEntitlementsJob(getAgent(),
+					entitlementJobId + "-startup", "Create annual vacation entitlements at startup", JobMode.Once);
+		startupJob.runNow();
 
 		super.start();
 	}

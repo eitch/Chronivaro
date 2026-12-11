@@ -1738,6 +1738,15 @@ export default class AbsenceCalendarView {
                 comment: comment || undefined
             };
 
+            if (isEdit && existingAbs.state === 'APPROVED' && absenceTypeCode === 'VACATION'
+                    && start.substring(0, 4) !== end.substring(0, 4)) {
+                const accepted = await NotificationDialog.confirm(
+                    I18n.t('absences.confirmCrossYearVacationCorrection')
+                );
+                if (!accepted) return;
+                payload.acceptFutureEntitlement = true;
+            }
+
             try {
                 if (isEdit) {
                     const isManagingOther = this.isManager && (empId !== this.currentUserEmployeeId);

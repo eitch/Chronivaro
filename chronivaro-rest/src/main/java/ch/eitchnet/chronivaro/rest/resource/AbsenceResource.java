@@ -4,6 +4,7 @@ import ch.eitchnet.chronivaro.core.service.ApproveAbsenceService;
 import ch.eitchnet.chronivaro.core.service.CancelAbsenceService;
 import ch.eitchnet.chronivaro.core.service.RejectAbsenceService;
 import ch.eitchnet.chronivaro.core.service.UpdateAbsenceService;
+import ch.eitchnet.chronivaro.rest.dto.AbsenceApprovalRequestDto;
 import ch.eitchnet.chronivaro.rest.dto.AbsenceDto;
 import ch.eitchnet.chronivaro.rest.dto.ChronivaroMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +76,7 @@ public class AbsenceResource {
 		arg.dayPart = dto.dayPart();
 		arg.minutes = dto.minutes();
 		arg.comment = dto.comment();
+		arg.acceptFutureEntitlement = dto.acceptFutureEntitlement();
 
 		ServiceResult result = serviceHandler.doService(cert, new UpdateAbsenceService(), arg);
 		if (result.isOk()) {
@@ -89,16 +91,21 @@ public class AbsenceResource {
 
 	@POST
 	@Path("{id}/approve")
+	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public Response approveAbsence(@Context HttpServletRequest request, @PathParam("id") String id) {
+	public Response approveAbsence(@Context HttpServletRequest request, @PathParam("id") String id, String data) {
 		Certificate cert = (Certificate) request.getAttribute(STROLCH_CERTIFICATE);
+		AbsenceApprovalRequestDto dto = data != null && !data.isBlank() ? ChronivaroRestHelper.createGson()
+				.fromJson(data, AbsenceApprovalRequestDto.class) : null;
 		try (StrolchTransaction tx = ChronivaroRestHelper.openTx(cert)) {
 			Resource absence = tx.getResourceBy(TYPE_ABSENCE, id, true);
 			ConcurrencyHelper.validateIfMatch(request, absence);
 		}
 
 		ServiceHandler serviceHandler = ChronivaroRestHelper.getServiceHandler();
-		ServiceResult result = serviceHandler.doService(cert, new ApproveAbsenceService(), new StringArgument(id));
+		ServiceResult result = serviceHandler.doService(cert, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(id,
+						dto != null && dto.acceptFutureEntitlement()));
 		if (result.isOk()) {
 			try (StrolchTransaction tx = ChronivaroRestHelper.openTx(cert)) {
 				Resource absence = tx.getResourceBy(TYPE_ABSENCE, id, true);

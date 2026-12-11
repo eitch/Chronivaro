@@ -71,7 +71,7 @@ public class ChronivaroAppTest {
 		StrolchJobsHandler jobsHandler = this.app.getAgent().getContainer().getComponent(StrolchJobsHandler.class);
 		assertTrue("Annual vacation entitlement job should be registered on startup",
 				jobsHandler.hasJob(CreateAnnualVacationEntitlementsJob.JOB_ID));
-		assertEquals("0 0 1 11 *", CreateAnnualVacationEntitlementsJob.CRON_EXPRESSION);
+		assertEquals("0 1 * * *", CreateAnnualVacationEntitlementsJob.CRON_EXPRESSION);
 
 		this.app.stop();
 		assertFalse(this.app.isRunning());

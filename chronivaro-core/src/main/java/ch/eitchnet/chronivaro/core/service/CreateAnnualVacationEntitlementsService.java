@@ -39,9 +39,11 @@ public class CreateAnnualVacationEntitlementsService extends
 	@Override
 	protected CreateAnnualVacationEntitlementsResult internalDoService(CreateAnnualVacationEntitlementsArgument arg)
 			throws Exception {
-		int targetYear = LocalDate.now(ZoneId.of("Europe/Zurich")).getYear() + 1;
-		LocalDate yearStart = LocalDate.of(targetYear, 1, 1);
-		LocalDate yearEnd = LocalDate.of(targetYear, 12, 31);
+		int currentYear = LocalDate.now(ZoneId.of("Europe/Zurich")).getYear();
+		int targetYear = currentYear + 1;
+		LocalDate currentYearStart = LocalDate.of(currentYear, 1, 1);
+		LocalDate targetYearStart = LocalDate.of(targetYear, 1, 1);
+		LocalDate targetYearEnd = LocalDate.of(targetYear, 12, 31);
 		CreateAnnualVacationEntitlementsResult result = new CreateAnnualVacationEntitlementsResult();
 		result.targetYear = targetYear;
 
@@ -50,19 +52,29 @@ public class CreateAnnualVacationEntitlementsService extends
 				employee = tx.readLock(employee);
 				LocalDate joinDate = ChronivaroModelHelper.getJoinDate(employee);
 				Optional<LocalDate> exitDate = ChronivaroModelHelper.getExitDate(employee);
-				if (joinDate.isAfter(yearEnd) || exitDate.filter(date -> date.isBefore(yearStart)).isPresent()) {
+				boolean currentYearEligible = !joinDate.isAfter(LocalDate.of(currentYear, 12, 31))
+						&& exitDate.filter(date -> date.isBefore(currentYearStart)).isEmpty();
+				boolean targetYearEligible = !joinDate.isAfter(targetYearEnd)
+						&& exitDate.filter(date -> date.isBefore(targetYearStart)).isEmpty();
+				if (!targetYearEligible)
 					result.ignoredEmployeesCount++;
-					continue;
-				}
+				else
+					result.eligibleEmployeesCount++;
 
-				result.eligibleEmployeesCount++;
+				if (currentYearEligible && VacationHelper.findEntitlementEntry(tx, employee.getId(), currentYear).isEmpty())
+					VacationHelper.creditOrRecalculateEntitlement(tx, employee.getId(), currentYear, false,
+							"annual entitlement creation");
+
+				if (!targetYearEligible)
+					continue;
+
 				if (VacationHelper.findEntitlementEntry(tx, employee.getId(), targetYear).isPresent()) {
 					result.existingEntriesCount++;
 					continue;
 				}
 
-				Optional<String> entryId = VacationHelper.creditOrRecalculateEntitlement(tx, employee.getId(),
-						targetYear, false, "annual entitlement creation");
+				Optional<String> entryId = VacationHelper.creditOrRecalculateEntitlement(tx, employee.getId(), targetYear,
+						false, "annual entitlement creation");
 				if (entryId.isPresent())
 					result.createdEntriesCount++;
 			}

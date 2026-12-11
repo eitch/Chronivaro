@@ -11,6 +11,7 @@ import ch.eitchnet.chronivaro.core.service.PeriodActionArgument;
 import ch.eitchnet.chronivaro.core.service.RejectAbsenceService;
 import ch.eitchnet.chronivaro.core.service.RejectPeriodService;
 import ch.eitchnet.chronivaro.rest.dto.ChronivaroMapper;
+import ch.eitchnet.chronivaro.rest.dto.AbsenceApprovalRequestDto;
 import ch.eitchnet.chronivaro.rest.dto.PeriodActionRequestDto;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Consumes;
@@ -303,9 +304,12 @@ public class ApprovalsResource {
 
 	@POST
 	@Path("absences/{id}/approve")
+	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
-	public Response approveAbsence(@Context HttpServletRequest request, @PathParam("id") String id) {
+	public Response approveAbsence(@Context HttpServletRequest request, @PathParam("id") String id, String data) {
 		Certificate cert = (Certificate) request.getAttribute(StrolchRestfulConstants.STROLCH_CERTIFICATE);
+		AbsenceApprovalRequestDto dto = isNotEmpty(data) ? ChronivaroRestHelper.createGson()
+				.fromJson(data, AbsenceApprovalRequestDto.class) : null;
 
 		try (StrolchTransaction tx = ChronivaroRestHelper.openTx(cert)) {
 			Resource absence = tx.getResourceBy(TYPE_ABSENCE, id, true);
@@ -313,7 +317,9 @@ public class ApprovalsResource {
 		}
 
 		ServiceHandler serviceHandler = ChronivaroRestHelper.getServiceHandler();
-		ServiceResult result = serviceHandler.doService(cert, new ApproveAbsenceService(), new StringArgument(id));
+		ServiceResult result = serviceHandler.doService(cert, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(id,
+						dto != null && dto.acceptFutureEntitlement()));
 		if (result.isOk()) {
 			try (StrolchTransaction tx = ChronivaroRestHelper.openTx(cert)) {
 				Resource absence = tx.getResourceBy(TYPE_ABSENCE, id, true);

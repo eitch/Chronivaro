@@ -6,12 +6,24 @@ import li.strolch.persistence.api.StrolchTransaction;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.TreeMap;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
 
 public class VacationHelper {
+
+	public record VacationUsageAllocation(Map<Integer, Integer> requestedMinutesByYear,
+			Map<Integer, Integer> chargedMinutesByYear, Map<Integer, Integer> borrowedMinutesByYear, int totalMinutes,
+			int borrowedMinutes, Integer missingEntitlementYear, int insufficientMinutes) {
+
+		public boolean isSufficient() {
+			return missingEntitlementYear == null && insufficientMinutes == 0;
+		}
+	}
 
 	public static int getAnnualVacationDays(StrolchTransaction tx) {
 		Resource config = tx.getResourceBy(TYPE_GLOBAL_CONFIGURATION, "configuration", false);
@@ -123,7 +135,7 @@ public class VacationHelper {
 	public static int getVacationBalance(StrolchTransaction tx, String employeeId, ZonedDateTime at) {
 		OptionalInt latestCarryOverYear = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 				.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
-				.filter(e -> VACATION_CARRY_OVER.equals(e.getString(PARAM_VACATION_TYPE)))
+				.filter(e -> isYearEndCarryOver(e, e.getDate(PARAM_DATE).getYear()))
 				.filter(e -> !e.getDate(PARAM_DATE).isAfter(at))
 				.mapToInt(e -> e.getDate(PARAM_DATE).getYear())
 				.max();
@@ -131,12 +143,23 @@ public class VacationHelper {
 		if (latestCarryOverYear.isPresent()) {
 			int cutoffYear = latestCarryOverYear.getAsInt();
 			LocalDate cutoffDate = LocalDate.of(cutoffYear, 1, 1);
-			return tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+			int balance = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 					.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
 					.filter(e -> !e.getDate(PARAM_DATE).isAfter(at))
 					.filter(e -> !e.getDate(PARAM_DATE).toLocalDate().isBefore(cutoffDate))
 					.mapToInt(e -> e.getInteger(PARAM_VALUE))
 					.sum();
+			int storedCarryOver = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+					.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
+					.filter(e -> isYearEndCarryOver(e, cutoffYear)
+							|| (VACATION_CORRECTION.equals(e.getString(PARAM_VACATION_TYPE))
+									&& e.hasParameter(PARAM_COMMENT)
+									&& e.getString(PARAM_COMMENT).startsWith("Carry-over adjustment")))
+					.filter(e -> e.getDate(PARAM_DATE).toLocalDate().getYear() == cutoffYear)
+					.mapToInt(e -> e.getInteger(PARAM_VALUE))
+					.sum();
+			return balance + getVacationAccountSummary(tx, employeeId, cutoffYear - 1).remainingMinutes()
+					- storedCarryOver;
 		}
 
 		return tx
@@ -151,42 +174,41 @@ public class VacationHelper {
 		LocalDate yearStart = LocalDate.of(year, 1, 1);
 		LocalDate yearEnd = LocalDate.of(year, 12, 31);
 
-		int carryOverEntriesSum = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+		List<Resource> carryOverEntries = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 				.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
 				.filter(e -> VACATION_CARRY_OVER.equals(e.getString(PARAM_VACATION_TYPE)))
 				.filter(e -> {
 					LocalDate date = e.getDate(PARAM_DATE).toLocalDate();
 					return !date.isBefore(yearStart) && !date.isAfter(yearEnd);
 				})
+				.toList();
+		List<Resource> yearEndCarryOverEntries = carryOverEntries.stream()
+				.filter(e -> isYearEndCarryOver(e, year))
+				.toList();
+		int openingCarryOverMinutes = carryOverEntries.stream()
+				.filter(e -> !isYearEndCarryOver(e, year))
 				.mapToInt(e -> e.getInteger(PARAM_VALUE))
 				.sum();
-
+		int yearEndCarryOverEntriesSum = yearEndCarryOverEntries.stream()
+				.mapToInt(e -> e.getInteger(PARAM_VALUE))
+				.sum();
 		int carryOverAdjustmentsSum = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 				.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
 				.filter(e -> VACATION_CORRECTION.equals(e.getString(PARAM_VACATION_TYPE)))
-				.filter(e -> {
-					LocalDate date = e.getDate(PARAM_DATE).toLocalDate();
-					return !date.isBefore(yearStart) && !date.isAfter(yearEnd);
-				})
-				.filter(e -> e.hasParameter(PARAM_COMMENT) && e.getString(PARAM_COMMENT).startsWith("Carry-over adjustment"))
+				.filter(e -> !e.getDate(PARAM_DATE).toLocalDate().isBefore(yearStart)
+						&& !e.getDate(PARAM_DATE).toLocalDate().isAfter(yearEnd))
+				.filter(VacationHelper::isCarryOverAdjustment)
 				.mapToInt(e -> e.getInteger(PARAM_VALUE))
 				.sum();
 
-		boolean hasCarryOverEntry = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+		boolean hasPriorAccountEntries = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 				.anyMatch(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId)
-						&& VACATION_CARRY_OVER.equals(e.getString(PARAM_VACATION_TYPE))
-						&& !e.getDate(PARAM_DATE).toLocalDate().isBefore(yearStart)
-						&& !e.getDate(PARAM_DATE).toLocalDate().isAfter(yearEnd));
-
-		int carryOverMinutes;
-		if (hasCarryOverEntry) {
-			carryOverMinutes = carryOverEntriesSum + carryOverAdjustmentsSum;
-		} else {
-			carryOverMinutes = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
-					.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
-					.filter(e -> e.getDate(PARAM_DATE).toLocalDate().isBefore(yearStart))
-					.mapToInt(e -> e.getInteger(PARAM_VALUE))
-					.sum();
+						&& e.getDate(PARAM_DATE).toLocalDate().isBefore(yearStart));
+		int carryOverMinutes = openingCarryOverMinutes;
+		if (hasPriorAccountEntries) {
+			carryOverMinutes += getVacationAccountSummary(tx, employeeId, year - 1).remainingMinutes();
+		} else if (!yearEndCarryOverEntries.isEmpty()) {
+			carryOverMinutes += yearEndCarryOverEntriesSum + carryOverAdjustmentsSum;
 		}
 
 		int entitlementEntriesSum = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
@@ -269,7 +291,7 @@ public class VacationHelper {
 		LocalDate yearEnd = LocalDate.of(targetYear, 12, 31);
 		return tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
 				.filter(e -> e.getRelationId(PARAM_EMPLOYEE).equals(employeeId))
-				.filter(e -> VACATION_CARRY_OVER.equals(e.getString(PARAM_VACATION_TYPE)))
+				.filter(e -> isYearEndCarryOver(e, targetYear))
 				.filter(e -> {
 					LocalDate date = e.getDate(PARAM_DATE).toLocalDate();
 					return !date.isBefore(yearStart) && !date.isAfter(yearEnd);
@@ -300,6 +322,132 @@ public class VacationHelper {
 					"Insufficient vacation balance for employee " + employeeId + ": requested "
 							+ requestedMinutes + " minutes, but only " + currentBalance + " minutes available.");
 		}
+	}
+
+	public static VacationUsageAllocation getVacationUsageAllocation(StrolchTransaction tx, String employeeId,
+			Resource absence) {
+		Map<Integer, Integer> requestedByYear = new TreeMap<>(
+				AbsenceHelper.getVacationMinutesByYear(tx, employeeId, absence));
+		Map<Integer, Integer> chargedByYear = new TreeMap<>();
+		Map<Integer, Integer> borrowedByYear = new TreeMap<>();
+		int totalMinutes = requestedByYear.values().stream().mapToInt(Integer::intValue).sum();
+		int carriedShortfall = 0;
+		int totalBorrowedMinutes = 0;
+		int insufficientMinutes = 0;
+		Integer missingEntitlementYear = null;
+		Integer previousYearRemaining = null;
+
+		int index = 0;
+		for (Map.Entry<Integer, Integer> requested : requestedByYear.entrySet()) {
+			int year = requested.getKey();
+			int requestedMinutes = requested.getValue();
+			VacationAccountSummary summary = getVacationAccountSummary(tx, employeeId, year);
+			int availableMinutes = summary.remainingMinutes();
+			if (previousYearRemaining != null)
+				availableMinutes += previousYearRemaining - summary.carryOverMinutes();
+
+			int neededMinutes = requestedMinutes + carriedShortfall;
+			if (year > absence.getDate(PARAM_START).getYear() && neededMinutes > 0
+					&& findEntitlementEntry(tx, employeeId, year).isEmpty()) {
+				missingEntitlementYear = year;
+				if (carriedShortfall > 0)
+					borrowedByYear.put(year, carriedShortfall);
+				insufficientMinutes = neededMinutes;
+				break;
+			}
+
+			int chargedMinutes = Math.min(neededMinutes, Math.max(0, availableMinutes));
+			chargedByYear.put(year, chargedMinutes);
+			int borrowedFromPreviousYear = Math.min(chargedMinutes, carriedShortfall);
+			if (borrowedFromPreviousYear > 0)
+				borrowedByYear.put(year, borrowedFromPreviousYear);
+
+			int shortfall = neededMinutes - chargedMinutes;
+			if (shortfall > 0) {
+				if (index == requestedByYear.size() - 1) {
+					insufficientMinutes = shortfall;
+				} else {
+					totalBorrowedMinutes += shortfall;
+				}
+			}
+
+			carriedShortfall = shortfall;
+			previousYearRemaining = availableMinutes - chargedMinutes;
+			index++;
+		}
+
+		return new VacationUsageAllocation(requestedByYear, chargedByYear, borrowedByYear, totalMinutes,
+				totalBorrowedMinutes, missingEntitlementYear, insufficientMinutes);
+	}
+
+	public static void assertSufficientVacationBalance(String employeeId, VacationUsageAllocation allocation,
+			boolean acceptFutureEntitlement) {
+		if (allocation.missingEntitlementYear() != null) {
+			throw new IllegalStateException("Insufficient vacation balance for employee " + employeeId + ": requested "
+					+ allocation.totalMinutes() + " minutes, but vacation entitlement for "
+					+ allocation.missingEntitlementYear() + " has not been credited.");
+		}
+
+		if (allocation.insufficientMinutes() > 0) {
+			int availableMinutes = allocation.totalMinutes() - allocation.insufficientMinutes();
+			throw new IllegalStateException("Insufficient vacation balance for employee " + employeeId + ": requested "
+					+ allocation.totalMinutes() + " minutes, but only " + availableMinutes
+					+ " minutes available; short by " + allocation.insufficientMinutes() + " minutes.");
+		}
+
+		if (allocation.borrowedMinutes() > 0 && !acceptFutureEntitlement) {
+			String borrowedYears = allocation.borrowedMinutesByYear()
+					.entrySet()
+					.stream()
+					.map(e -> e.getValue() + " minutes from " + e.getKey())
+					.collect(java.util.stream.Collectors.joining(", "));
+			throw new IllegalStateException("Cross-year vacation approval requires explicit confirmation to use "
+					+ borrowedYears + " vacation entitlement.");
+		}
+	}
+
+	public static void createVacationUsageEntries(StrolchTransaction tx, String employeeId, Resource absence,
+			VacationUsageAllocation allocation, String comment) {
+		Resource employee = ChronivaroModelHelper.getEmployee(tx, employeeId);
+		ZonedDateTime createdAt = ZonedDateTime.now(ChronivaroModelHelper.getEmployeeTimezone(employee));
+		LocalDate startDate = absence.getDate(PARAM_START).toLocalDate();
+
+		for (Map.Entry<Integer, Integer> charge : allocation.chargedMinutesByYear().entrySet()) {
+			if (charge.getValue() <= 0)
+				continue;
+
+			int year = charge.getKey();
+			Resource entry = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
+			entry.setName("Vacation Usage " + absence.getId() + " (" + year + ")");
+			entry.setRelation(PARAM_EMPLOYEE, employee);
+			entry.setRelation(PARAM_ABSENCE, absence);
+			entry.setDate(PARAM_DATE, year == startDate.getYear() ? absence.getDate(PARAM_START) : LocalDate
+					.of(year, 1, 1)
+					.atStartOfDay(ChronivaroModelHelper.getEmployeeTimezone(employee)));
+			entry.setDate(PARAM_CREATED_AT, createdAt);
+			entry.setString(PARAM_VACATION_TYPE, VACATION_USAGE);
+			entry.setInteger(PARAM_VALUE, -charge.getValue());
+			entry.setString(PARAM_COMMENT, comment);
+			entry.setString(PARAM_CREATED_BY, tx.getCertificate().getUsername());
+
+			ChronivaroVersionHelper.initVersion(entry, tx);
+			tx.add(entry);
+			ChronivaroAuditHelper.audit(tx, TYPE_VACATION_ACCOUNT_ENTRY, entry.getId(), AUDIT_ACTION_CREATE,
+					"Created vacation usage entry for " + absence.getName() + " in account year " + year + " ("
+							+ charge.getValue() + " minutes)");
+		}
+	}
+
+	private static boolean isYearEndCarryOver(Resource entry, int year) {
+		if (!VACATION_CARRY_OVER.equals(entry.getString(PARAM_VACATION_TYPE)))
+			return false;
+		if (entry.hasParameter(PARAM_COMMENT) && entry.getString(PARAM_COMMENT).startsWith("Vacation carry-over from"))
+			return true;
+		return entry.getName() != null && entry.getName().startsWith("Vacation Carry-Over " + year);
+	}
+
+	private static boolean isCarryOverAdjustment(Resource entry) {
+		return entry.hasParameter(PARAM_COMMENT) && entry.getString(PARAM_COMMENT).startsWith("Carry-over adjustment");
 	}
 
 	public static Optional<String> creditOrRecalculateEntitlement(StrolchTransaction tx, String employeeId, int year,

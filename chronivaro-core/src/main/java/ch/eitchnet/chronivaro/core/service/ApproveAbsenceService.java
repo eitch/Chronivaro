@@ -1,6 +1,5 @@
 package ch.eitchnet.chronivaro.core.service;
 
-import ch.eitchnet.chronivaro.core.model.AbsenceHelper;
 import ch.eitchnet.chronivaro.core.model.ChronivaroAuditHelper;
 import ch.eitchnet.chronivaro.core.model.ChronivaroModelHelper;
 import ch.eitchnet.chronivaro.core.model.VacationHelper;
@@ -16,8 +15,6 @@ import java.util.List;
 
 import static ch.eitchnet.chronivaro.core.model.ChronivaroConstants.*;
 import static ch.eitchnet.chronivaro.core.model.ChronivaroVersionHelper.bumpVersion;
-import static ch.eitchnet.chronivaro.core.model.ChronivaroVersionHelper.initVersion;
-import static java.text.MessageFormat.format;
 
 public class ApproveAbsenceService extends AbstractChronivaroService<StringArgument, ServiceResult> {
 
@@ -38,7 +35,7 @@ public class ApproveAbsenceService extends AbstractChronivaroService<StringArgum
 		DBC.PRE.assertNotEmpty("absenceId must be set", arg.value);
 
 		List<Notification> notifications;
-		try (StrolchTransaction tx = openArgOrUserTx(arg)) {
+		try (StrolchTransaction tx = openArgOrUserTx(arg).rollbackOnFailure()) {
 			Resource absence = tx.getResourceBy(TYPE_ABSENCE, arg.value, true).getClone();
 
 			if (!absence.getString(PARAM_STATE).equals(STATE_SUBMITTED)) {
@@ -57,30 +54,13 @@ public class ApproveAbsenceService extends AbstractChronivaroService<StringArgum
 
 			// If it's a vacation absence, check balance and create a vacation account entry
 			if (VacationHelper.isVacationAbsence(tx, absence)) {
-				int totalMinutes = AbsenceHelper.getVacationMinutes(tx, employeeId, absence);
-
-				if (totalMinutes > 0) {
-					VacationHelper.assertSufficientVacationBalance(tx, employeeId, totalMinutes,
-							absence.getDate(PARAM_START));
-
-					Resource entry = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
-					entry.setName("Vacation Usage " + absence.getId());
-
-					entry.setRelation(PARAM_EMPLOYEE, tx.getResourceBy(TYPE_EMPLOYEE, employeeId, true));
-					entry.setRelation(PARAM_ABSENCE, absence);
-					entry.setDate(PARAM_DATE, absence.getDate(PARAM_START));
-					entry.setDate(PARAM_CREATED_AT, java.time.ZonedDateTime.now());
-					entry.setString(PARAM_VACATION_TYPE, VACATION_USAGE);
-					entry.setInteger(PARAM_VALUE, -totalMinutes);
-					entry.setString(PARAM_COMMENT, "Vacation usage for absence " + absence.getId());
-					entry.setString(PARAM_CREATED_BY, tx.getCertificate().getUsername());
-
-					initVersion(entry, tx);
-					tx.add(entry);
-					ChronivaroAuditHelper.audit(tx, TYPE_VACATION_ACCOUNT_ENTRY, entry.getId(), AUDIT_ACTION_CREATE,
-							format("Created vacation usage entry for {0} ({1} minutes)", absence.getName(),
-									totalMinutes));
-				}
+				VacationHelper.VacationUsageAllocation allocation = VacationHelper.getVacationUsageAllocation(tx,
+						employeeId, absence);
+				boolean acceptFutureEntitlement = arg instanceof ApproveAbsenceArgument approveArg
+						&& approveArg.acceptFutureEntitlement;
+				VacationHelper.assertSufficientVacationBalance(employeeId, allocation, acceptFutureEntitlement);
+				VacationHelper.createVacationUsageEntries(tx, employeeId, absence, allocation,
+						"Vacation usage for absence " + absence.getId());
 			}
 
 			notifications = ChronivaroNotificationHelper.absenceDecision(tx, getAgent(), employeeId,
