@@ -3957,6 +3957,49 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /chronivaro/v1/admin/configuration/vacation-entitlements:
+    post:
+      summary: Create next year's vacation entitlements
+      description: Creates annual entitlement journal entries for the next calendar year without changing existing entries.
+      operationId: createAnnualVacationEntitlements
+      tags:
+        - Admin - Audits & Configuration
+      security:
+        - CookieAuth: []
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Entitlements created or already present
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - targetYear
+                  - eligibleEmployeesCount
+                  - createdEntriesCount
+                  - existingEntriesCount
+                  - ignoredEmployeesCount
+                properties:
+                  targetYear:
+                    type: integer
+                  eligibleEmployeesCount:
+                    type: integer
+                  createdEntriesCount:
+                    type: integer
+                  existingEntriesCount:
+                    type: integer
+                  ignoredEmployeesCount:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /chronivaro/v1/admin/corrections:
     post:
       summary: Perform manual balance or time correction

@@ -34,6 +34,20 @@
         </Component>
 
         <Component>
+            <name>StrolchJobsHandler</name>
+            <api>li.strolch.job.StrolchJobsHandler</api>
+            <impl>li.strolch.job.StrolchJobsHandler</impl>
+            <depends>RealmHandler</depends>
+        </Component>
+
+        <Component>
+            <name>PostInitializer</name>
+            <api>li.strolch.agent.api.PostInitializer</api>
+            <impl>ch.eitchnet.chronivaro.core.handler.PostInitializer</impl>
+            <depends>StrolchJobsHandler</depends>
+        </Component>
+
+        <Component>
             <name>SessionHandler</name>
             <api>li.strolch.runtime.sessions.StrolchSessionHandler</api>
             <impl>li.strolch.runtime.sessions.DefaultStrolchSessionHandler</impl>

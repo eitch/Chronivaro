@@ -84,7 +84,9 @@ administrators.
 - ⏱️ **Time Tracking & Live Timer**: Real-time start/stop timer, manual work entry creation/editing, multi-interval
   daily tracking, automatic break calculation from time gaps, and overnight shift handling.
 - 🌴 **Absence & Vacation Management**: Multi-type absence requests (Vacation, Sickness, Military/Civil Defense, Special
-  Leave) with flexible units (Full-Day, Half-Day, Hours), quota accounting, and balance progression.
+  Leave) with flexible units (Full-Day, Half-Day, Hours), quota accounting, and balance progression. Annual vacation
+  entitlements are created automatically on 1 November for the following year; administrators can create them early in
+  **Admin → Configuration**. See [Annual Vacation Entitlements](docs/ANNUAL_VACATION_ENTITLEMENTS.md).
 - ✅ **Supervisor Approval Queues**: Dedicated approval inbox for team supervisors and HR managers with optimistic
   concurrency validation, team/type filters, and mandatory rejection feedback.
 - 📅 **Monthly Period Closing Workflow**: Employee period submission, calculation snapshot generation (actual vs. target

@@ -18,6 +18,10 @@ export default class ConfigurationApi {
 		return await Rest.put('rest/chronivaro/v1/admin/configuration', config, headers);
 	}
 
+	static async createAnnualVacationEntitlements() {
+		return await Rest.post('rest/chronivaro/v1/admin/configuration/vacation-entitlements', {});
+	}
+
 	static async uploadLogo(logoData) {
 		const payload = typeof logoData === 'string' ? { companyLogo: logoData } : logoData;
 		return await Rest.post('rest/chronivaro/v1/admin/configuration/logo', payload);

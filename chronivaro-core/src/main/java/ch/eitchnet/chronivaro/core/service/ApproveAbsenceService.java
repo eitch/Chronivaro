@@ -21,6 +21,18 @@ import static java.text.MessageFormat.format;
 
 public class ApproveAbsenceService extends AbstractChronivaroService<StringArgument, ServiceResult> {
 
+	public static class ApproveAbsenceArgument extends StringArgument {
+		public boolean acceptFutureEntitlement;
+
+		public ApproveAbsenceArgument() {
+		}
+
+		public ApproveAbsenceArgument(String absenceId, boolean acceptFutureEntitlement) {
+			super(absenceId);
+			this.acceptFutureEntitlement = acceptFutureEntitlement;
+		}
+	}
+
 	@Override
 	protected ServiceResult internalDoService(StringArgument arg) throws Exception {
 		DBC.PRE.assertNotEmpty("absenceId must be set", arg.value);

@@ -282,6 +282,60 @@ public class VacationEntitlementServiceTest {
 	}
 
 	@Test
+	public void testCreateAnnualVacationEntitlementsIsIdempotentAndRespectsEmployment() {
+		int targetYear = LocalDate.now(ZoneId.of("Europe/Zurich")).getYear() + 1;
+		LocalDate yearStart = LocalDate.of(targetYear, 1, 1);
+		LocalDate yearEnd = LocalDate.of(targetYear, 12, 31);
+		createTestEmployee("emp-batch-full", "Batch Full", LocalDate.of(targetYear - 1, 1, 1), null, 1.0);
+		createTestEmployee("emp-batch-join", "Batch Join", LocalDate.of(targetYear, 3, 1), null, 1.0);
+		createTestEmployee("emp-batch-exited", "Batch Exited", LocalDate.of(targetYear - 2, 1, 1), yearStart.minusDays(1), 1.0);
+		createTestEmployee("emp-batch-future", "Batch Future", yearEnd.plusDays(1), null, 1.0);
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(adminCert, false)) {
+			Resource existing = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
+			existing.setName("Existing Entitlement");
+			existing.setRelation(PARAM_EMPLOYEE, tx.getResourceBy(TYPE_EMPLOYEE, "emp-batch-full", true));
+			existing.setString(PARAM_VACATION_TYPE, VACATION_ENTITLEMENT);
+			existing.setDate(PARAM_DATE, yearStart.atStartOfDay(ZoneId.of("Europe/Zurich")));
+			existing.setDate(PARAM_CREATED_AT, ZonedDateTime.now(ZoneId.of("Europe/Zurich")));
+			existing.setInteger(PARAM_VALUE, 4321);
+			existing.setString(PARAM_CREATED_BY, "admin");
+			initVersion(existing, tx);
+			tx.add(existing);
+			tx.commitOnClose();
+		}
+
+		ServiceHandler serviceHandler = runtimeMock.getContainer().getComponent(ServiceHandler.class);
+		CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsResult firstResult = serviceHandler
+				.doService(adminCert, new CreateAnnualVacationEntitlementsService(),
+						new CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsArgument());
+		assertTrue(firstResult.isOk());
+		assertEquals(targetYear, firstResult.targetYear);
+		assertEquals(3, firstResult.eligibleEmployeesCount);
+		assertEquals(2, firstResult.createdEntriesCount);
+		assertEquals(1, firstResult.existingEntriesCount);
+		assertEquals(2, firstResult.ignoredEmployeesCount);
+
+		CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsResult secondResult = serviceHandler
+				.doService(adminCert, new CreateAnnualVacationEntitlementsService(),
+						new CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsArgument());
+		assertTrue(secondResult.isOk());
+		assertEquals(0, secondResult.createdEntriesCount);
+		assertEquals(3, secondResult.existingEntriesCount);
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(adminCert, true)) {
+			Resource existing = VacationHelper.findEntitlementEntry(tx, "emp-batch-full", targetYear).orElseThrow();
+			assertEquals(4321, existing.getInteger(PARAM_VALUE));
+
+			Resource joined = VacationHelper.findEntitlementEntry(tx, "emp-batch-join", targetYear).orElseThrow();
+			assertEquals(VacationHelper.calculateAnnualEntitlement(tx, "emp-batch-join", targetYear),
+					joined.getInteger(PARAM_VALUE));
+			assertFalse(VacationHelper.findEntitlementEntry(tx, "emp-batch-exited", targetYear).isPresent());
+			assertFalse(VacationHelper.findEntitlementEntry(tx, "emp-batch-future", targetYear).isPresent());
+		}
+	}
+
+	@Test
 	public void testVacationAccountSummaryAndCarryOver() {
 		createTestEmployee("emp-journal-01", "Journal Tester", LocalDate.of(2024, 1, 1), null, 1.0);
 

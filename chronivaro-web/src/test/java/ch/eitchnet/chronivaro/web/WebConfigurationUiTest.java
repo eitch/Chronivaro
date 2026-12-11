@@ -31,6 +31,7 @@ public class WebConfigurationUiTest {
 		assertTrue("ConfigurationApi must define updateConfiguration", apiJs.contains("updateConfiguration("));
 		assertTrue("ConfigurationApi must define uploadLogo", apiJs.contains("uploadLogo("));
 		assertTrue("ConfigurationApi must define deleteLogo", apiJs.contains("deleteLogo()"));
+		assertTrue("ConfigurationApi must define createAnnualVacationEntitlements", apiJs.contains("createAnnualVacationEntitlements()"));
 	}
 
 	@Test
@@ -51,6 +52,7 @@ public class WebConfigurationUiTest {
 		assertTrue("ConfigurationView must have config-company-logo input", viewJs.contains("id=\"config-company-logo\""));
 		assertTrue("ConfigurationView must have config-logo-preview", viewJs.contains("id=\"config-logo-preview\""));
 		assertTrue("ConfigurationView must have config-logo-preview-box", viewJs.contains("id=\"config-logo-preview-box\""));
+		assertTrue("ConfigurationView must have create annual entitlements button", viewJs.contains("id=\"create-annual-entitlements-btn\""));
 
 		// Verify upload handling logic
 		assertTrue("ConfigurationView must handle file selection", viewJs.contains("handleFileSelection"));

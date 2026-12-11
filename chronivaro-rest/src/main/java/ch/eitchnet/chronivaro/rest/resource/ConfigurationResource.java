@@ -1,5 +1,6 @@
 package ch.eitchnet.chronivaro.rest.resource;
 
+import ch.eitchnet.chronivaro.core.service.CreateAnnualVacationEntitlementsService;
 import ch.eitchnet.chronivaro.core.service.UpdateConfigurationService;
 import ch.eitchnet.chronivaro.rest.dto.ChronivaroMapper;
 import ch.eitchnet.chronivaro.rest.dto.ConfigurationDto;
@@ -169,5 +170,27 @@ public class ConfigurationResource {
 		}
 
 		return ChronivaroRestHelper.toResponse(result);
+	}
+
+	@POST
+	@Path("vacation-entitlements")
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response createAnnualVacationEntitlements(@Context HttpServletRequest request) {
+		Certificate cert = (Certificate) request.getAttribute(StrolchRestfulConstants.STROLCH_CERTIFICATE);
+		CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsResult result = ChronivaroRestHelper
+				.getServiceHandler()
+				.doService(cert, new CreateAnnualVacationEntitlementsService(),
+						new CreateAnnualVacationEntitlementsService.CreateAnnualVacationEntitlementsArgument());
+		if (!result.isOk())
+			return ChronivaroRestHelper.toResponse(result);
+
+		JsonObject response = new JsonObject();
+		response.addProperty("targetYear", result.targetYear);
+		response.addProperty("eligibleEmployeesCount", result.eligibleEmployeesCount);
+		response.addProperty("createdEntriesCount", result.createdEntriesCount);
+		response.addProperty("existingEntriesCount", result.existingEntriesCount);
+		response.addProperty("ignoredEmployeesCount", result.ignoredEmployeesCount);
+		return Response.ok(response.toString(), MediaType.APPLICATION_JSON).build();
 	}
 }

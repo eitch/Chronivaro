@@ -113,6 +113,14 @@ export default class ConfigurationView {
 							<button type="button" id="reload-config-btn" class="secondary-btn">${I18n.t('configuration.reloadConfig')}</button>
 						</div>
 					</form>
+
+					<div class="form-group">
+						<h4>${I18n.t('configuration.annualEntitlements')}</h4>
+						<p class="form-hint">${I18n.t('configuration.annualEntitlementsHint')}</p>
+						<button type="button" id="create-annual-entitlements-btn" class="secondary-btn">
+							${I18n.t('configuration.createAnnualEntitlements')}
+						</button>
+					</div>
 				</div>
 			</div>
 		`;
@@ -138,6 +146,7 @@ export default class ConfigurationView {
 		this.updatedByBadge = container.querySelector('#config-updated-by-badge');
 		this.saveBtn = container.querySelector('#save-config-btn');
 		this.reloadBtn = container.querySelector('#reload-config-btn');
+		this.createEntitlementsBtn = container.querySelector('#create-annual-entitlements-btn');
 
 		this.companyLogoInput.addEventListener('input', () => this.updateLogoPreview());
 		this.logoUploadBtn.addEventListener('click', () => this.logoFileInput.click());
@@ -157,6 +166,7 @@ export default class ConfigurationView {
 
 		this.form.addEventListener('submit', (e) => this.handleSave(e));
 		this.reloadBtn.addEventListener('click', () => this.loadConfiguration());
+		this.createEntitlementsBtn.addEventListener('click', () => this.handleCreateEntitlements());
 
 		await this.loadConfiguration();
 		return container;
@@ -367,6 +377,25 @@ export default class ConfigurationView {
 		} finally {
 			this.saveBtn.disabled = false;
 			this.saveBtn.textContent = I18n.t('configuration.saveConfig');
+		}
+	}
+
+	async handleCreateEntitlements() {
+		this.createEntitlementsBtn.disabled = true;
+		this.createEntitlementsBtn.textContent = I18n.t('configuration.creatingAnnualEntitlements');
+
+		try {
+			const result = await ConfigurationApi.createAnnualVacationEntitlements();
+			NotificationDialog.info(I18n.t('configuration.annualEntitlementsCreated', {
+				year: result.targetYear,
+				count: result.createdEntriesCount
+			}));
+		} catch (err) {
+			console.error('Failed to create annual vacation entitlements', err);
+			NotificationDialog.error(I18n.t('configuration.annualEntitlementsCreateError') + ' ' + err.message);
+		} finally {
+			this.createEntitlementsBtn.disabled = false;
+			this.createEntitlementsBtn.textContent = I18n.t('configuration.createAnnualEntitlements');
 		}
 	}
 }

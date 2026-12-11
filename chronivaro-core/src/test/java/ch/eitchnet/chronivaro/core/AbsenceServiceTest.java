@@ -925,6 +925,60 @@ public class AbsenceServiceTest {
 	}
 
 	@Test
+	public void shouldUseCreditedNextYearVacationForCrossYearAbsence() {
+		String employeeId = "emp-cross-year-borrow";
+		String absenceId = createCrossYearVacationAbsence(employeeId, 240, 960);
+		ServiceHandler serviceHandler = runtimeMock.getServiceHandler();
+
+		ServiceResult withoutConfirmation = serviceHandler.doService(certificate, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, false));
+		assertFalse(withoutConfirmation.getMessage(), withoutConfirmation.isOk());
+		assertTrue(withoutConfirmation.getMessage(), withoutConfirmation.getMessage().contains("confirmation"));
+
+		ServiceResult approveResult = serviceHandler.doService(certificate, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, true));
+		assertTrue(approveResult.getMessage(), approveResult.isOk());
+
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(-240, vacationUsageForYear(tx, employeeId, absenceId, 2026));
+			assertEquals(-720, vacationUsageForYear(tx, employeeId, absenceId, 2027));
+			assertEquals(0, VacationHelper.getVacationAccountSummary(tx, employeeId, 2026).remainingMinutes());
+			assertEquals(240, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
+		}
+
+		ServiceResult cancelResult = serviceHandler.doService(certificate, new CancelAbsenceService(),
+				new StringArgument(absenceId));
+		assertTrue(cancelResult.getMessage(), cancelResult.isOk());
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, true)) {
+			assertEquals(240, VacationHelper.getVacationAccountSummary(tx, employeeId, 2026).remainingMinutes());
+			assertEquals(960, VacationHelper.getVacationAccountSummary(tx, employeeId, 2027).remainingMinutes());
+		}
+	}
+
+	@Test
+	public void shouldRequireCreditedNextYearEntitlementForCrossYearBorrowing() {
+		String employeeId = "emp-cross-year-no-entitlement";
+		String absenceId = createCrossYearVacationAbsence(employeeId, 240, null);
+		ServiceResult result = runtimeMock.getServiceHandler().doService(certificate, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, true));
+
+		assertFalse(result.getMessage(), result.isOk());
+		assertTrue(result.getMessage(), result.getMessage().contains("2027"));
+		assertTrue(result.getMessage(), result.getMessage().contains("entitlement"));
+	}
+
+	@Test
+	public void shouldRejectCrossYearBorrowingWhenNextYearBalanceIsInsufficient() {
+		String employeeId = "emp-cross-year-insufficient-entitlement";
+		String absenceId = createCrossYearVacationAbsence(employeeId, 240, 700);
+		ServiceResult result = runtimeMock.getServiceHandler().doService(certificate, new ApproveAbsenceService(),
+				new ApproveAbsenceService.ApproveAbsenceArgument(absenceId, true));
+
+		assertFalse(result.getMessage(), result.isOk());
+		assertTrue(result.getMessage(), result.getMessage().contains("20 minutes"));
+	}
+
+	@Test
 	public void shouldHandleSingleDayAbsenceDuringDaylightSavingTime() {
 		String employeeId = "emp-dst-test";
 
@@ -1029,6 +1083,57 @@ public class AbsenceServiceTest {
 		entitlement.setInteger(PARAM_VALUE, 10 * 480);
 		tx.add(entitlement);
 		return employee;
+	}
+
+	private String createCrossYearVacationAbsence(String employeeId, int currentYearBalance,
+			Integer nextYearEntitlement) {
+		try (StrolchTransaction tx = runtimeMock.openUserTx(certificate, false)) {
+			Resource employee = createHolidayWeekEmployee(tx, employeeId);
+			Resource currentYearEntitlement = tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+					.filter(entry -> employeeId.equals(entry.getRelationId(PARAM_EMPLOYEE)))
+					.filter(entry -> VACATION_ENTITLEMENT.equals(entry.getString(PARAM_VACATION_TYPE)))
+					.filter(entry -> entry.getDate(PARAM_DATE).getYear() == 2026)
+					.findFirst()
+					.orElseThrow();
+			currentYearEntitlement.setInteger(PARAM_VALUE, currentYearBalance);
+			tx.update(currentYearEntitlement);
+
+			if (nextYearEntitlement != null) {
+				Resource nextYearEntry = tx.getResourceTemplate(TYPE_VACATION_ACCOUNT_ENTRY, true);
+				nextYearEntry.setName("Entitlement " + employeeId + " 2027");
+				nextYearEntry.setRelation(PARAM_EMPLOYEE, employee);
+				nextYearEntry.setDate(PARAM_DATE,
+						ZonedDateTime.parse("2027-01-01T00:00:00+01:00[Europe/Zurich]"));
+				nextYearEntry.setString(PARAM_VACATION_TYPE, VACATION_ENTITLEMENT);
+				nextYearEntry.setInteger(PARAM_VALUE, nextYearEntitlement);
+				tx.add(nextYearEntry);
+			}
+
+			Resource calendar = tx.getResourceBy(TYPE_HOLIDAY_CALENDAR, "calendar-" + employeeId, true);
+			addHoliday(tx, calendar, "holiday-new-year-" + employeeId, "2027-01-01T00:00:00Z", 1.0);
+			tx.commitOnClose();
+		}
+
+		RequestAbsenceService.RequestAbsenceArgument arg = new RequestAbsenceService.RequestAbsenceArgument();
+		arg.employeeId = employeeId;
+		arg.absenceTypeCode = "VACATION";
+		arg.start = ZonedDateTime.parse("2026-12-31T00:00:00+01:00[Europe/Zurich]");
+		arg.end = ZonedDateTime.parse("2027-01-04T23:59:59+01:00[Europe/Zurich]");
+		arg.durationType = DURATION_FULL_DAY;
+		li.strolch.service.StringResult result = runtimeMock.getServiceHandler()
+				.doService(certificate, new RequestAbsenceService(), arg);
+		assertTrue(result.getMessage(), result.isOk());
+		return result.getValue();
+	}
+
+	private int vacationUsageForYear(StrolchTransaction tx, String employeeId, String absenceId, int year) {
+		return tx.streamResources(TYPE_VACATION_ACCOUNT_ENTRY)
+				.filter(entry -> employeeId.equals(entry.getRelationId(PARAM_EMPLOYEE)))
+				.filter(entry -> entry.hasRelation(PARAM_ABSENCE) && absenceId.equals(entry.getRelationId(PARAM_ABSENCE)))
+				.filter(entry -> VACATION_USAGE.equals(entry.getString(PARAM_VACATION_TYPE)))
+				.filter(entry -> entry.getDate(PARAM_DATE).getYear() == year)
+				.mapToInt(entry -> entry.getInteger(PARAM_VALUE))
+				.sum();
 	}
 
 	private void addHoliday(StrolchTransaction tx, Resource calendar, String holidayId, String date, double factor) {

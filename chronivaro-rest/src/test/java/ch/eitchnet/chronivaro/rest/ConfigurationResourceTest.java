@@ -9,6 +9,9 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.junit.Test;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
 import static org.junit.Assert.*;
 
 public class ConfigurationResourceTest extends AbstractChronivaroRestfulTest {
@@ -186,6 +189,32 @@ public class ConfigurationResourceTest extends AbstractChronivaroRestfulTest {
 				.request(MediaType.APPLICATION_JSON)
 				.put(Entity.json("{}"))) {
 			assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), response.getStatus());
+		}
+
+		String employeeToken = authenticate("employee", "admin");
+		try (Response response = target()
+				.path("chronivaro/v1/admin/configuration/vacation-entitlements")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", employeeToken)
+				.post(Entity.json("{}"))) {
+			assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
+		}
+	}
+
+	@Test
+	public void shouldCreateAnnualVacationEntitlementsForNextYear() {
+		String authToken = authenticate();
+		try (Response response = target()
+				.path("chronivaro/v1/admin/configuration/vacation-entitlements")
+				.request(MediaType.APPLICATION_JSON)
+				.header("Authorization", authToken)
+				.post(Entity.json("{}"))) {
+			assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+			JsonObject result = JsonParser.parseString(response.readEntity(String.class)).getAsJsonObject();
+			assertEquals(LocalDate.now(ZoneId.of("Europe/Zurich")).getYear() + 1,
+					result.get("targetYear").getAsInt());
+			assertNotNull(result.get("createdEntriesCount"));
+			assertNotNull(result.get("existingEntriesCount"));
 		}
 	}
 

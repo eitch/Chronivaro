@@ -1,7 +1,9 @@
 package ch.eitchnet.chronivaro.app;
 
+import ch.eitchnet.chronivaro.core.jobs.CreateAnnualVacationEntitlementsJob;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import li.strolch.job.StrolchJobsHandler;
 import li.strolch.testbase.runtime.RuntimeMock;
 import li.strolch.utils.helper.FileHelper;
 import org.junit.After;
@@ -66,6 +68,10 @@ public class ChronivaroAppTest {
 		assertTrue(this.app.isRunning());
 		assertNotNull(this.app.getAgent());
 		assertTrue(this.app.getAgent().getContainer().hasComponent(li.strolch.runtime.privilege.PrivilegeHandler.class));
+		StrolchJobsHandler jobsHandler = this.app.getAgent().getContainer().getComponent(StrolchJobsHandler.class);
+		assertTrue("Annual vacation entitlement job should be registered on startup",
+				jobsHandler.hasJob(CreateAnnualVacationEntitlementsJob.JOB_ID));
+		assertEquals("0 0 1 11 *", CreateAnnualVacationEntitlementsJob.CRON_EXPRESSION);
 
 		this.app.stop();
 		assertFalse(this.app.isRunning());

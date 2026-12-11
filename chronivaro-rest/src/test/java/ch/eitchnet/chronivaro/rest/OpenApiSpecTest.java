@@ -113,6 +113,7 @@ public class OpenApiSpecTest {
 				"/chronivaro/v1/admin/users/{id}/register:",
 				"/chronivaro/v1/admin/audit-logs:",
 				"/chronivaro/v1/admin/configuration:",
+				"/chronivaro/v1/admin/configuration/vacation-entitlements:",
 				"/chronivaro/v1/admin/corrections:"
 		);
 

@@ -34,6 +34,8 @@ public class WebConfigurationUiTest extends AbstractChronivaroRestfulTest {
 		assertTrue("ConfigurationApi must define getBranding", apiContent.contains("getBranding"));
 		assertTrue("ConfigurationApi must define getConfiguration", apiContent.contains("getConfiguration"));
 		assertTrue("ConfigurationApi must define updateConfiguration", apiContent.contains("updateConfiguration"));
+		assertTrue("ConfigurationApi must define createAnnualVacationEntitlements",
+				apiContent.contains("createAnnualVacationEntitlements"));
 		assertTrue("ConfigurationApi must send If-Match header", apiContent.contains("If-Match"));
 
 		// 2. Verify ConfigurationView.js
@@ -57,6 +59,8 @@ public class WebConfigurationUiTest extends AbstractChronivaroRestfulTest {
 		assertTrue("ConfigurationView must contain config-updated-by-badge ID", viewContent.contains("id=\"config-updated-by-badge\""));
 		assertTrue("ConfigurationView must contain save-config-btn ID", viewContent.contains("id=\"save-config-btn\""));
 		assertTrue("ConfigurationView must contain reload-config-btn ID", viewContent.contains("id=\"reload-config-btn\""));
+		assertTrue("ConfigurationView must contain annual entitlement creation button",
+				viewContent.contains("id=\"create-annual-entitlements-btn\""));
 
 		// 3. Verify index.html navigation and header branding
 		File indexFile = new File(webappDir, "index.html");
