@@ -94,6 +94,32 @@ public class I18nKeyParityTest {
 	}
 
 	@Test
+	public void shouldTranslateMissingNextYearEntitlementInBothLanguages() throws IOException {
+		File webappDir = getWebappDir();
+		JsonObject deRoot = JsonParser.parseString(Files.readString(new File(webappDir, "i18n/de.json").toPath()))
+				.getAsJsonObject();
+		JsonObject enRoot = JsonParser.parseString(Files.readString(new File(webappDir, "i18n/en.json").toPath()))
+				.getAsJsonObject();
+
+		String key = "missingNextYearEntitlement";
+		assertTrue("German approvals translation must exist", deRoot.has("approvals"));
+		assertTrue("English approvals translation must exist", enRoot.has("approvals"));
+		JsonObject deApprovals = deRoot.getAsJsonObject("approvals");
+		JsonObject enApprovals = enRoot.getAsJsonObject("approvals");
+		assertTrue("German missing-entitlement translation must exist", deApprovals.has(key));
+		assertTrue("English missing-entitlement translation must exist", enApprovals.has(key));
+
+		String deValue = deApprovals.get(key).getAsString();
+		String enValue = enApprovals.get(key).getAsString();
+		assertFalse("German missing-entitlement translation must not be blank", deValue.isBlank());
+		assertFalse("English missing-entitlement translation must not be blank", enValue.isBlank());
+		assertTrue("German missing-entitlement translation must include the year placeholder",
+				extractPlaceholders(deValue).contains("year"));
+		assertTrue("English missing-entitlement translation must include the year placeholder",
+				extractPlaceholders(enValue).contains("year"));
+	}
+
+	@Test
 	public void shouldVerifyI18nEngineAsset() throws IOException {
 		File webappDir = getWebappDir();
 		File i18nFile = new File(webappDir, "js/i18n/I18n.js");
