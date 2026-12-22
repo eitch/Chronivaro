@@ -17,13 +17,14 @@
   <a href="#-quick-start--installation">Quick Start</a> •
   <a href="#-running-with-docker">Docker</a> •
   <a href="#-email-delivery--user-challenge-configuration-mailhandler">Mail Config</a> •
+  <a href="docs/OPENID_CONNECT.md">OIDC &amp; Sessions</a> •
   <a href="docs/OPERATIONS.md">Operations</a> •
   <a href="docs/openapi.yaml">REST API</a> •
   <a href="LICENSE">License</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-25-orange.svg" alt="Java 25">
+  <img src="https://img.shields.io/badge/Java-26-orange.svg" alt="Java 26">
   <img src="https://img.shields.io/badge/Framework-Strolch-blue.svg" alt="Strolch Framework">
   <img src="https://img.shields.io/badge/Server-Eclipse%20Jetty%2012-green.svg" alt="Eclipse Jetty 12">
   <img src="https://img.shields.io/badge/API-Jakarta%20REST%20%2F%20Jersey-red.svg" alt="Jakarta REST">
@@ -107,6 +108,9 @@ administrators.
   can be inspected in **Admin → Audit Log** by opening Details on a `CORRECT` event, which displays localized before/after
   values for times, comments, working locations, and on-call state, including midnight splits. The REST `details` field
   for corrections contains versioned JSON; older audit messages and other audit types remain readable as text.
+- 🔐 **Optional OpenID Connect**: Users can explicitly link a verified provider identity to their existing local account;
+  password sign-in remains available and both browser methods use HttpOnly sessions. See the [OIDC and session
+  operations guide](docs/OPENID_CONNECT.md) before enabling the one-way XML identity-store upgrade.
 - 🚀 **Standalone Embedded Jetty Execution**: Executable standalone JAR (`chronivaro.jar`) with manifest classpath
   loading from `lib/` (and packaged distribution archive `chronivaro.tar.gz`) delivering frontend assets and REST API
   endpoints out-of-the-box.
@@ -144,11 +148,14 @@ graph LR
 
 ### Prerequisites
 
-- **Java Runtime**: JDK 25 (or JDK 24+)
+- **Java Runtime**: JDK 26 or newer
 - **Build Tool**: Maven 3.6+
 - **Browser**: Modern web browser (Firefox, Chrome, Edge, Safari)
 
 ### Build from Source
+
+The build requires the Strolch `2.9.0-SNAPSHOT` used by the OIDC integration. Until that snapshot is published, install
+the verified Strolch source version described in the [OIDC guide](docs/OPENID_CONNECT.md) before building Chronivaro.
 
 To build all modules and package the distribution archive:
 
@@ -174,13 +181,15 @@ chronivaro-app/target/chronivaro.tar.gz
 
 ## 🚀 Running Chronivaro
 
-Start Chronivaro as a standalone application using Java:
+For local HTTP development, explicitly configure the loopback origin before starting the application:
 
 ```bash
-java -jar chronivaro-app/target/chronivaro.jar --port 8080 --runtime ./runtime --env dev
+CHRONIVARO_PUBLIC_ORIGIN=http://localhost:8080 CHRONIVARO_ALLOW_INSECURE_LOOPBACK=true java -jar chronivaro-app/target/chronivaro.jar --port 8080 --runtime ./runtime --env dev
 ```
 
-The application will be accessible at `http://localhost:8080`.
+The application will be accessible at `http://localhost:8080`. The insecure loopback switch is permitted only for local
+development. Deployments must use TLS and set `CHRONIVARO_PUBLIC_ORIGIN` to the exact public HTTPS origin; see the
+[OpenID Connect and browser-session guide](docs/OPENID_CONNECT.md).
 
 ### CLI Arguments & Environment Variables
 

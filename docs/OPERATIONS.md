@@ -437,6 +437,16 @@ Administrators or developers can generate migration notes and diffs between any 
 ./generate-upgrade-instructions.sh -f v0.2.0 -t v0.3.0 -o UPGRADE.md
 ```
 
+### 2.5 Browser Sessions and Optional OpenID Connect
+
+Browser login now uses HttpOnly cookie sessions and exact-origin CSRF validation. OIDC remains disabled unless explicitly
+configured. Before enabling it, configure the public origin and trusted TLS proxy, register both provider callback URLs,
+and perform the one-time Strolch privilege XML upgrade only after a verified backup and a single-writer shutdown.
+
+Follow the complete [OpenID Connect and browser-session guide](OPENID_CONNECT.md) for secret injection, exact callbacks,
+proxy and log redaction, local-only logout, linking/session revocation, XML rollback, reservation recovery, and the
+single-instance limit.
+
 ---
 
 ## 3. Initial System Access & Tenant Onboarding
