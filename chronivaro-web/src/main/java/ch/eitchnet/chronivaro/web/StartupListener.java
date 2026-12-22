@@ -1,5 +1,6 @@
 package ch.eitchnet.chronivaro.web;
 
+import ch.eitchnet.chronivaro.rest.ChronivaroOidcRegistration;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
@@ -27,6 +28,7 @@ public class StartupListener implements ServletContextListener {
 	public void contextInitialized(ServletContextEvent sce) {
 
 		logger.info("Starting " + APP_NAME + "...");
+		ChronivaroOidcRegistration.setDeployedContextPath(sce.getServletContext().getContextPath());
 
 		String realPath = sce.getServletContext().getRealPath("/");
 		logger.info("Real path is {}", realPath);

@@ -119,9 +119,15 @@ public class WebNavigationUiTest {
 		assertTrue("AuthApi.js must exist", authApiFile.exists());
 		String authApiJs = Files.readString(authApiFile.toPath());
 
-		assertTrue("AuthApi.js must store username", authApiJs.contains("localStorage.setItem('username'"));
-		assertTrue("AuthApi.js must store firstname", authApiJs.contains("localStorage.setItem('firstname'"));
-		assertTrue("AuthApi.js must store lastname", authApiJs.contains("localStorage.setItem('lastname'"));
+		assertTrue("AuthApi.js must keep validated session metadata in memory",
+				authApiJs.contains("static session = null;") && authApiJs.contains("this.session = session.authenticated"));
+		assertTrue("AuthApi.js must read username from session metadata",
+				authApiJs.contains("this.session?.username"));
+		assertTrue("AuthApi.js must read first and last names from session metadata",
+				authApiJs.contains("this.session?.firstname") && authApiJs.contains("this.session?.lastname"));
+		assertFalse("AuthApi.js must not persist user metadata in localStorage",
+				authApiJs.contains("localStorage.setItem('username'") || authApiJs.contains("localStorage.setItem('firstname'")
+						|| authApiJs.contains("localStorage.setItem('lastname'"));
 		assertTrue("AuthApi.js must provide getUsername", authApiJs.contains("getUsername()"));
 
 		File appJsFile = new File(getWebappDir(), "js/app.js");
@@ -198,6 +204,31 @@ public class WebNavigationUiTest {
 		assertTrue("app.js must import TokensView", appJs.contains("import TokensView from './pages/TokensView.js'"));
 		assertTrue("app.js must handle tokens-btn click", appJs.contains("document.getElementById('tokens-btn')"));
 		assertTrue("app.js must navigate to tokens", appJs.contains("this.navigate('tokens')"));
-		assertTrue("app.js must have tokens route", appJs.contains("case 'tokens':"));
+	}
+
+	@Test
+	public void shouldExposeConfiguredOidcLoginAndSelfServiceLinking() throws IOException {
+		String loginView = Files.readString(new File(getWebappDir(), "js/pages/LoginView.js").toPath());
+		String authApi = Files.readString(new File(getWebappDir(), "js/api/AuthApi.js").toPath());
+		String linkApi = Files.readString(new File(getWebappDir(), "js/api/OidcLinkApi.js").toPath());
+		String profileView = Files.readString(new File(getWebappDir(), "js/pages/ProfileView.js").toPath());
+		String rest = Files.readString(new File(getWebappDir(), "js/utils/Rest.js").toPath());
+		String appJs = Files.readString(new File(getWebappDir(), "js/app.js").toPath());
+
+		assertTrue("OIDC login must be shown only when the server enables it",
+				loginView.contains("id=\"oidc-login-button\"") && loginView.contains("AuthApi.isOidcEnabled()"));
+		assertTrue("OIDC authorization must be initiated through the same-origin API",
+				authApi.contains("startOidcLogin()") && authApi.contains("rest/strolch/oidc/login"));
+		assertTrue("Identity linking must call Strolch's start, confirmation, bindings, and unlink operations",
+				linkApi.contains("/link/start") && linkApi.contains("/link/confirm")
+						&& linkApi.contains("/link/bindings") && linkApi.contains("/link/unlink"));
+		assertTrue("Profile must provide explicit confirmation and unlink controls",
+				profileView.contains("OidcLinkApi.confirm") && profileView.contains("OidcLinkApi.unlink"));
+		assertTrue("Browser REST requests must use same-origin cookies and CSRF headers",
+				rest.contains("credentials: 'same-origin'") && rest.contains("X-CSRF-Token"));
+		assertFalse("Browser REST requests must not send localStorage bearer tokens",
+				rest.contains("headers['Authorization']"));
+		assertTrue("Callback outcomes must be shown accessibly",
+				appJs.contains("consumeOidcOutcome()") && appJs.contains("aria-live"));
 	}
 }

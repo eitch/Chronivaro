@@ -351,6 +351,8 @@ public class ChronivaroAppTest {
 				.build();
 		HttpResponse<String> authRes = httpClient.send(authReq, HttpResponse.BodyHandlers.ofString());
 		assertEquals(200, authRes.statusCode());
+		assertTrue("Legacy authentication must not set browser-readable cookies",
+				authRes.headers().allValues("Set-Cookie").isEmpty());
 
 		JsonObject authJson = JsonParser.parseString(authRes.body()).getAsJsonObject();
 		assertTrue(authJson.has("authToken"));
@@ -503,6 +505,183 @@ public class ChronivaroAppTest {
 
 		this.app.stop();
 		assertFalse(this.app.isRunning());
+	}
+
+	@Test
+	public void shouldUseHttpOnlyBrowserSessionsAndEnforceCsrf() throws Exception {
+		ChronivaroAppConfig config = new ChronivaroAppConfig(true, "127.0.0.1", 0, "/", null, TARGET_PATH, "dev");
+		this.app = new ChronivaroApp(config);
+		this.app.start();
+
+		int boundPort = this.app.getPort();
+		String origin = "http://127.0.0.1:" + boundPort;
+		String previousOrigin = System.getProperty("chronivaro.publicOrigin");
+		String previousLoopback = System.getProperty("chronivaro.allowInsecureLoopback");
+		System.setProperty("chronivaro.publicOrigin", origin);
+		System.setProperty("chronivaro.allowInsecureLoopback", "false");
+		try {
+			HttpClient httpClient = HttpClient.newHttpClient();
+			URI bootstrapUri = URI.create(origin + "/rest/chronivaro/v1/browser-session");
+			HttpResponse<String> secureBootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, secureBootstrap.statusCode());
+			assertTrue(cookieSetHeader(secureBootstrap, "chronivaroBrowser").contains("Secure"));
+
+			System.setProperty("chronivaro.allowInsecureLoopback", "true");
+			HttpResponse<String> bootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, bootstrap.statusCode());
+			assertFalse(cookieSetHeader(bootstrap, "chronivaroBrowser").contains("Secure"));
+			JsonObject bootstrapJson = JsonParser.parseString(bootstrap.body()).getAsJsonObject();
+			assertFalse(bootstrapJson.get("authenticated").getAsBoolean());
+			assertFalse(bootstrapJson.has("authToken"));
+			String browserCookie = cookieValue(bootstrap, "chronivaroBrowser");
+			String csrfToken = bootstrapJson.get("csrfToken").getAsString();
+
+			JsonObject loginPayload = new JsonObject();
+			loginPayload.addProperty("username", "admin");
+			loginPayload.addProperty("password", Base64.getEncoder().encodeToString("admin".getBytes()));
+			URI loginUri = URI.create(origin + "/rest/chronivaro/v1/browser-session/login");
+			HttpRequest csrfMissing = HttpRequest.newBuilder(loginUri)
+					.header("Origin", origin)
+					.header("Cookie", browserCookie)
+					.header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(loginPayload.toString()))
+					.build();
+			assertEquals(403, httpClient.send(csrfMissing, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+			HttpRequest loginRequest = HttpRequest.newBuilder(loginUri)
+					.header("Origin", origin)
+					.header("Cookie", browserCookie)
+					.header("X-CSRF-Token", csrfToken)
+					.header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString(loginPayload.toString()))
+					.build();
+			HttpResponse<String> loginResponse = httpClient.send(loginRequest, HttpResponse.BodyHandlers.ofString());
+			assertEquals(loginResponse.body(), 200, loginResponse.statusCode());
+			assertFalse(loginResponse.body().contains("authToken"));
+			assertFalse(loginResponse.headers().firstValue("Authorization").isPresent());
+			String authCookie = cookieValue(loginResponse, "strolch.authorization");
+			String authSetCookie = loginResponse.headers().allValues("Set-Cookie").stream()
+					.filter(value -> value.startsWith("strolch.authorization="))
+					.findFirst().orElseThrow();
+			assertTrue(authSetCookie.contains("HttpOnly"));
+			assertFalse(authSetCookie.contains("Secure"));
+			assertTrue(authSetCookie.contains("SameSite=Strict"));
+			assertTrue("Password login must expire the pre-authentication cookie",
+					loginResponse.headers().allValues("Set-Cookie").stream()
+							.anyMatch(value -> value.startsWith("chronivaroBrowser=") && value.contains("Max-Age=0")));
+			assertFalse(loginResponse.body().contains(authCookie));
+
+			HttpRequest authenticatedBootstrapRequest = HttpRequest.newBuilder(URI.create(origin
+					+ "/rest/chronivaro/v1/browser-session"))
+					.header("Cookie", authCookie + "; " + browserCookie)
+					.GET().build();
+			HttpResponse<String> authenticatedBootstrap = httpClient.send(authenticatedBootstrapRequest,
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, authenticatedBootstrap.statusCode());
+			JsonObject authenticatedSession = JsonParser.parseString(authenticatedBootstrap.body()).getAsJsonObject();
+			assertTrue(authenticatedSession.get("authenticated").getAsBoolean());
+			assertTrue(authenticatedSession.getAsJsonArray("roles").size() > 0);
+			assertFalse(authenticatedBootstrap.body().contains(authCookie));
+			assertTrue("Authenticated bootstrap must expire a stale pre-authentication cookie",
+					authenticatedBootstrap.headers().allValues("Set-Cookie").stream()
+							.anyMatch(value -> value.startsWith("chronivaroBrowser=") && value.contains("Max-Age=0")));
+			String authCsrf = authenticatedSession.get("csrfToken").getAsString();
+
+			URI configurationUri = URI.create(origin + "/rest/chronivaro/v1/admin/configuration");
+			HttpRequest cookieAuthenticatedRequest = HttpRequest.newBuilder(configurationUri)
+					.header("Cookie", authCookie)
+					.GET().build();
+			assertEquals(200, httpClient.send(cookieAuthenticatedRequest, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+			HttpRequest ambiguousCredentials = HttpRequest.newBuilder(configurationUri)
+					.header("Cookie", authCookie)
+					.header("Authorization", "api-token")
+					.GET().build();
+			assertEquals(400, httpClient.send(ambiguousCredentials, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+			URI inheritedPasswordUri = URI.create(origin + "/rest/strolch/privilege/users/admin/password");
+			HttpRequest inheritedMutationWithoutCsrf = HttpRequest.newBuilder(inheritedPasswordUri)
+					.header("Origin", origin)
+					.header("Cookie", authCookie)
+					.header("Content-Type", "application/json")
+					.PUT(HttpRequest.BodyPublishers.ofString("{}"))
+					.build();
+			assertEquals(403,
+					httpClient.send(inheritedMutationWithoutCsrf, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+			URI refreshUri = URI.create(origin + "/rest/chronivaro/v1/browser-session/refresh");
+			HttpRequest refreshRequest = HttpRequest.newBuilder(refreshUri)
+					.header("Origin", origin)
+					.header("Cookie", authCookie)
+					.header("X-CSRF-Token", authCsrf)
+					.POST(HttpRequest.BodyPublishers.noBody())
+					.build();
+			HttpResponse<String> refreshResponse = httpClient.send(refreshRequest, HttpResponse.BodyHandlers.ofString());
+			if (authenticatedSession.get("refreshAllowed").getAsBoolean()) {
+				assertEquals(refreshResponse.body(), 200, refreshResponse.statusCode());
+				assertFalse(refreshResponse.body().contains("authToken"));
+				authCookie = cookieValue(refreshResponse, "strolch.authorization");
+				authCsrf = JsonParser.parseString(refreshResponse.body()).getAsJsonObject()
+						.get("csrfToken").getAsString();
+			} else {
+				assertEquals(403, refreshResponse.statusCode());
+			}
+
+			URI logoutUri = URI.create(origin + "/rest/chronivaro/v1/browser-session/logout");
+			HttpRequest logoutWithoutCsrf = HttpRequest.newBuilder(logoutUri)
+					.header("Origin", origin)
+					.header("Cookie", authCookie)
+					.POST(HttpRequest.BodyPublishers.ofString("{}"))
+					.build();
+			assertEquals(403,
+					httpClient.send(logoutWithoutCsrf, HttpResponse.BodyHandlers.ofString()).statusCode());
+			HttpRequest logoutWrongOrigin = HttpRequest.newBuilder(logoutUri)
+					.header("Origin", "http://attacker.invalid")
+					.header("Cookie", authCookie)
+					.header("X-CSRF-Token", authCsrf)
+					.POST(HttpRequest.BodyPublishers.ofString("{}"))
+					.build();
+			assertEquals(403, httpClient.send(logoutWrongOrigin, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+			HttpRequest logoutRequest = HttpRequest.newBuilder(logoutUri)
+					.header("Origin", origin)
+					.header("Cookie", authCookie)
+					.header("X-CSRF-Token", authCsrf)
+					.POST(HttpRequest.BodyPublishers.ofString("{}"))
+					.build();
+			HttpResponse<String> logoutResponse = httpClient.send(logoutRequest, HttpResponse.BodyHandlers.ofString());
+			assertEquals(logoutResponse.body(), 200, logoutResponse.statusCode());
+			assertFalse(logoutResponse.body().contains("authToken"));
+
+			HttpRequest expiredBootstrapRequest = HttpRequest.newBuilder(bootstrapUri)
+					.header("Cookie", authCookie)
+					.GET().build();
+			HttpResponse<String> expiredBootstrap = httpClient.send(expiredBootstrapRequest,
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, expiredBootstrap.statusCode());
+			assertFalse(JsonParser.parseString(expiredBootstrap.body()).getAsJsonObject()
+					.get("authenticated").getAsBoolean());
+			assertTrue(JsonParser.parseString(expiredBootstrap.body()).getAsJsonObject().has("csrfToken"));
+			assertTrue("Revoked browser cookies must be expired server-side",
+					expiredBootstrap.headers().allValues("Set-Cookie").stream()
+							.anyMatch(value -> value.startsWith("strolch.authorization=") && value.contains("Max-Age=0")));
+
+			HttpRequest afterLogout = HttpRequest.newBuilder(configurationUri)
+					.header("Cookie", authCookie)
+					.GET().build();
+			assertEquals(401, httpClient.send(afterLogout, HttpResponse.BodyHandlers.ofString()).statusCode());
+		} finally {
+			if (previousOrigin == null)
+				System.clearProperty("chronivaro.publicOrigin");
+			else
+				System.setProperty("chronivaro.publicOrigin", previousOrigin);
+			if (previousLoopback == null)
+				System.clearProperty("chronivaro.allowInsecureLoopback");
+			else
+				System.setProperty("chronivaro.allowInsecureLoopback", previousLoopback);
+		}
 	}
 
 	@Test
@@ -904,5 +1083,20 @@ public class ChronivaroAppTest {
 						field.getType().getName().startsWith("org.eclipse.jetty"));
 			}
 		}
+	}
+
+	private static String cookieValue(HttpResponse<?> response, String name) {
+		return response.headers().allValues("Set-Cookie").stream()
+				.filter(value -> value.startsWith(name + "="))
+				.map(value -> value.substring(0, value.indexOf(';')))
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("Missing Set-Cookie for " + name));
+	}
+
+	private static String cookieSetHeader(HttpResponse<?> response, String name) {
+		return response.headers().allValues("Set-Cookie").stream()
+				.filter(value -> value.startsWith(name + "="))
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("Missing Set-Cookie header for " + name));
 	}
 }

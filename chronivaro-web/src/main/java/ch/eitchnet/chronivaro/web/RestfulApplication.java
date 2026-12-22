@@ -1,15 +1,12 @@
 package ch.eitchnet.chronivaro.web;
 
 import ch.eitchnet.chronivaro.rest.ChronivaroRestfulClasses;
+import ch.eitchnet.chronivaro.rest.ChronivaroOidcRegistration;
 import jakarta.ws.rs.ApplicationPath;
 import li.strolch.rest.RestfulStrolchComponent;
-import org.glassfish.jersey.logging.LoggingFeature;
 import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.ServerProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.util.logging.Level;
 
 import static ch.eitchnet.chronivaro.web.StartupListener.APP_NAME;
 
@@ -32,15 +29,15 @@ public class RestfulApplication extends ResourceConfig {
 		for (Class<?> clazz : ChronivaroRestfulClasses.getProviderClasses()) {
 			register(clazz);
 		}
+		ChronivaroOidcRegistration.create(ChronivaroOidcRegistration.configuredContextPath())
+				.ifPresent(oidcResources -> {
+					register(oidcResources.loginResource());
+					register(oidcResources.linkResource());
+				});
 
 		RestfulStrolchComponent restfulComponent = RestfulStrolchComponent.getInstance();
-		if (restfulComponent.isRestLoggingEntity()) {
-			register(new LoggingFeature(java.util.logging.Logger.getLogger(LoggingFeature.DEFAULT_LOGGER_NAME),
-					Level.SEVERE, LoggingFeature.Verbosity.PAYLOAD_ANY, null));
-
-			property(ServerProperties.TRACING, "ALL");
-			property(ServerProperties.TRACING_THRESHOLD, "TRACE");
-		}
+		if (restfulComponent.isRestLoggingEntity())
+			logger.warn("REST entity logging and tracing are disabled to protect authentication payloads and tokens");
 
 		logger.info("Initialized REST application {} with {} classes, {} instances, {} resources and {} properties",
 				getApplicationName(), getClasses().size(), getInstances().size(), getResources().size(),

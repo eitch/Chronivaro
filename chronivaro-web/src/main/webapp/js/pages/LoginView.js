@@ -30,6 +30,10 @@ export default class LoginView {
 					<label for="password">${I18n.t('auth.password')}</label>
 					<input type="password" id="password" required>
 				</div>
+				<button type="button" class="secondary" id="oidc-login-button">
+					${I18n.t('auth.oidcLoginButton')}
+				</button>
+				<div id="oidc-login-error" class="error" role="alert" aria-live="assertive" hidden></div>
 				<div id="login-error" class="error" style="display: none;"></div>
 				<button type="submit">
 					<span class="spinner" style="display: none;"></span>
@@ -48,6 +52,26 @@ export default class LoginView {
         const versionDiv = container.querySelector('#login-app-version');
         const spinner = container.querySelector('.spinner');
         const buttons = container.querySelectorAll('button');
+        const oidcButton = container.querySelector('#oidc-login-button');
+        const oidcError = container.querySelector('#oidc-login-error');
+
+        if (!AuthApi.isOidcEnabled()) {
+            oidcButton.remove();
+        } else {
+            oidcButton.addEventListener('click', async () => {
+                oidcButton.disabled = true;
+                oidcError.hidden = true;
+                oidcError.textContent = '';
+                try {
+                    const result = await AuthApi.startOidcLogin();
+                    window.location.assign(result.authorizationUri);
+                } catch (err) {
+                    oidcError.textContent = I18n.t('auth.oidcStartFailed');
+                    oidcError.hidden = false;
+                    oidcButton.disabled = false;
+                }
+            });
+        }
 
         VersionApi.getVersion().then(data => {
             if (data && data.appVersion && data.appVersion.artifactVersion) {

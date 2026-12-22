@@ -91,7 +91,7 @@
             <depends>ServiceHandler</depends>
             <Properties>
                 <cookieMaxAge>10080</cookieMaxAge>
-                <secureCookie>false</secureCookie>
+                <secureCookie>true</secureCookie>
                 <restLogging>false</restLogging>
                 <restLoggingEntity>false</restLoggingEntity>
                 <!--                <restTracing>ALL</restTracing>-->

@@ -1,4 +1,9 @@
 export default class Rest {
+	static csrfToken = null;
+
+	static setCsrfToken(token) {
+		Rest.csrfToken = token;
+	}
 
     static get(url, customHeaders = {}) {
         return Rest.fetch(url, 'GET', null, customHeaders);
@@ -22,14 +27,10 @@ export default class Rest {
             ...customHeaders
         };
 
-        const authToken = localStorage.getItem('authToken');
-        if (authToken) {
-            headers['Authorization'] = authToken;
-        }
-
         const response = await fetch(url, {
             method: 'GET',
-            headers
+            headers,
+            credentials: 'same-origin'
         });
 
         if (response.status === 401) {
@@ -53,14 +54,14 @@ export default class Rest {
             ...customHeaders
         };
 
-        const authToken = localStorage.getItem('authToken');
-        if (authToken) {
-            headers['Authorization'] = authToken;
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && Rest.csrfToken) {
+            headers['X-CSRF-Token'] = Rest.csrfToken;
         }
 
         const options = {
             method,
-            headers
+            headers,
+            credentials: 'same-origin'
         };
 
         if (body) {

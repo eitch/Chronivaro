@@ -17,6 +17,7 @@
             <Parameters>
                 <Parameter name="usersXmlFile" value="PrivilegeUsers.xml"/>
                 <Parameter name="rolesXmlFile" value="PrivilegeRoles.xml"/>
+                <Parameter name="externalIdentitiesEnabled" value="true"/>
             </Parameters>
         </PersistenceHandler>
         <UserChallengeHandler class="ch.eitchnet.chronivaro.core.ChronivaroUserChallengeHandler"/>

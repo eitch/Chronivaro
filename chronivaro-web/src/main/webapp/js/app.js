@@ -1,4 +1,5 @@
 import AuthApi from './api/AuthApi.js';
+import OidcLinkApi from './api/OidcLinkApi.js';
 import LoginView from './pages/LoginView.js';
 import DashboardView from './pages/DashboardView.js';
 import PresenceView from './pages/PresenceView.js';
@@ -36,9 +37,10 @@ class ChronivaroApp {
         this.currentHash = '';
         this.currentViewName = '';
         this.currentRenderId = 0;
+        this.oidcNotice = null;
 
         window.addEventListener('unauthorized', () => {
-            AuthApi.logout();
+            AuthApi.clearLocalSession();
             this.updateUserMenu();
             this.updateNavigation();
             this.navigate('login');
@@ -68,10 +70,10 @@ class ChronivaroApp {
 
         const logoutBtn = document.getElementById('logout-btn') || document.getElementById('logout-link');
         if (logoutBtn) {
-            logoutBtn.addEventListener('click', (e) => {
+            logoutBtn.addEventListener('click', async (e) => {
                 e.preventDefault();
                 this.closeNavGroups();
-                AuthApi.logout();
+                await AuthApi.logout();
                 this.updateUserMenu();
                 this.navigate('login');
             });
@@ -218,7 +220,7 @@ class ChronivaroApp {
                     await AuthApi.changePassword(newPassword);
                     closePasswordModal();
                     await NotificationDialog.info(I18n.t('user.passwordChangeSuccess') || 'Password changed successfully.', I18n.t('common.success'));
-                    AuthApi.logout();
+                    await AuthApi.logout();
                     this.updateUserMenu();
                     this.navigate('login');
                 } catch (err) {
@@ -233,11 +235,49 @@ class ChronivaroApp {
     }
 
     async start() {
+        try {
+            await AuthApi.bootstrap();
+        } catch (err) {
+            console.warn('Could not restore the browser session', err);
+            AuthApi.clearLocalSession();
+        }
         await this.initI18n();
+        this.consumeOidcOutcome();
+        if (AuthApi.isLoggedIn() && AuthApi.isOidcEnabled()
+            && (!window.location.hash || window.location.hash === '#')) {
+            try {
+                const pending = await OidcLinkApi.getPending();
+                if (Array.isArray(pending) && pending.length > 0) {
+                    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#profile`);
+                }
+            } catch (err) {
+                console.warn('Could not check for a pending identity link', err);
+            }
+        }
         this.loadBranding();
         MonthPicker.initAll();
         DatePicker.initAll();
         this.route();
+    }
+
+    consumeOidcOutcome() {
+        const outcome = window.location.hash.substring(1);
+        if (!['sso-success', 'sso-denied', 'sso-failed'].includes(outcome)) {
+            return;
+        }
+
+        if (outcome === 'sso-success' && AuthApi.isLoggedIn()) {
+            this.oidcNotice = {type: 'success', message: I18n.t('auth.oidcLoginSuccess')};
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+            return;
+        }
+
+        const denied = outcome === 'sso-denied';
+        this.oidcNotice = {
+            type: 'error',
+            message: I18n.t(denied ? 'auth.oidcLoginDenied' : 'auth.oidcLoginFailed')
+        };
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#login`);
     }
 
     async initI18n() {
@@ -555,6 +595,15 @@ class ChronivaroApp {
             const renderedView = await view.render(params);
             if (this.currentRenderId !== renderId) {
                 return;
+            }
+            if (this.oidcNotice) {
+                const notice = document.createElement('div');
+                notice.className = `oidc-status oidc-status-${this.oidcNotice.type}`;
+                notice.setAttribute('role', this.oidcNotice.type === 'error' ? 'alert' : 'status');
+                notice.setAttribute('aria-live', this.oidcNotice.type === 'error' ? 'assertive' : 'polite');
+                notice.textContent = this.oidcNotice.message;
+                renderedView.prepend(notice);
+                this.oidcNotice = null;
             }
             this.appContainer.replaceChildren(renderedView);
         } catch (err) {

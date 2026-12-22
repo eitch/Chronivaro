@@ -155,6 +155,11 @@
     "passwordMismatch": "Passwörter stimmen nicht überein.",
     "tokenRequired": "Einladungs-Token ist erforderlich.",
     "registrationSuccess": "Registrierung erfolgreich abgeschlossen. Sie können sich nun anmelden.",
+    "oidcLoginButton": "Mit OpenID Connect anmelden",
+    "oidcLoginSuccess": "Sie haben sich erfolgreich mit OpenID Connect angemeldet.",
+    "oidcLoginDenied": "Dieses Konto ist nicht mit dem OpenID-Connect-Anbieter verknüpft.",
+    "oidcLoginFailed": "Die Anmeldung über OpenID Connect ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    "oidcStartFailed": "Die OpenID-Connect-Anmeldung konnte nicht gestartet werden.",
     "language": "Sprache"
   },
   "dashboard": {
@@ -878,7 +883,24 @@
     "dailyHours": "Tagesarbeitszeiten",
     "noScheduleFound": "Kein gültiger Arbeitsplan hinterlegt.",
     "noEmployeeProfile": "Kein Mitarbeiterprofil verknüpft (reiner Systembenutzer).",
-    "noEmployeeProfileDesc": "Für reine Systembenutzer ohne Zeiterfassungsprofil existieren keine Beschäftigungs- oder Arbeitsplandaten."
+    "noEmployeeProfileDesc": "Für reine Systembenutzer ohne Zeiterfassungsprofil existieren keine Beschäftigungs- oder Arbeitsplandaten.",
+    "identityLinking": "OpenID-Connect-Identitäten",
+    "identityLinkingDescription": "Prüfen Sie eine Anbieteridentität, bevor Sie sie mit diesem lokalen Konto verknüpfen. Änderungen melden Sie auf allen Geräten ab.",
+    "identityProvider": "Anbieter",
+    "identityPassword": "Passwort des lokalen Kontos",
+    "identityPasswordRequired": "Geben Sie das Passwort Ihres lokalen Kontos ein, um fortzufahren.",
+    "identityLinkButton": "Identität prüfen und verknüpfen",
+    "identityStarting": "Anbieterprüfung wird gestartet...",
+    "identityLoadFailed": "Verknüpfte Identitäten konnten nicht geladen werden.",
+    "identityOperationFailed": "Die Identitätsänderung ist fehlgeschlagen. Prüfen Sie Ihr Passwort und versuchen Sie es erneut.",
+    "identityPendingTitle": "Identität wartet auf Bestätigung",
+    "identityPendingDescription": "Geprüfte Identität des Anbieters:",
+    "identityConfirmButton": "Verknüpfung bestätigen",
+    "identityCancelled": "Bestätigung ausgeblendet. Die vorgemerkte Identität läuft automatisch ab.",
+    "identityBindingsTitle": "Verknüpfte Identitäten",
+    "identityNone": "Mit diesem Konto sind keine Anbieteridentitäten verknüpft.",
+    "identityUnlinkButton": "Verknüpfung aufheben",
+    "identityReauthenticationRequired": "Die Identitätsänderung ist abgeschlossen. Bitte melden Sie sich erneut an."
   },
   "errors": {
     "unauthorized": "Sie müssen angemeldet sein, um diese Aktion auszuführen.",

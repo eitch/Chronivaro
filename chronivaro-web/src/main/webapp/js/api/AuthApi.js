@@ -1,35 +1,44 @@
 import Rest from '../utils/Rest.js';
 
 export default class AuthApi {
+	static session = null;
+	static oidcEnabled = false;
+	static oidcProviderId = null;
 
 	static async login(username, password) {
+		if (!Rest.csrfToken) {
+			await this.bootstrap();
+		}
 		password = btoa(password);
-		const result = await Rest.post('rest/strolch/authentication', {
+		const result = await Rest.post('rest/chronivaro/v1/browser-session/login', {
 			username,
 			password
 		});
-		localStorage.setItem('authToken', result.authToken);
-		localStorage.setItem('roles', JSON.stringify(result.roles || []));
-		localStorage.setItem('username', result.username || username);
-		if (result.userId) {
-			localStorage.setItem('userId', result.userId);
-		} else {
-			localStorage.setItem('userId', result.username || username);
-		}
-		if (result.firstname) {
-			localStorage.setItem('firstname', result.firstname);
-		} else {
-			localStorage.removeItem('firstname');
-		}
-		if (result.lastname) {
-			localStorage.setItem('lastname', result.lastname);
-		} else {
-			localStorage.removeItem('lastname');
-		}
-		if (result.locale) {
-			localStorage.setItem('userLocale', result.locale);
-		}
+		this.setSession(result);
 		return result;
+	}
+
+	static async bootstrap() {
+		this.clearLegacyCredentials();
+		Rest.setCsrfToken(null);
+		const session = await Rest.get('rest/chronivaro/v1/browser-session');
+		Rest.setCsrfToken(session.csrfToken || null);
+		this.session = session.authenticated ? session : null;
+		this.oidcEnabled = session.oidcEnabled === true;
+		this.oidcProviderId = this.oidcEnabled ? session.oidcProviderId || null : null;
+		return session;
+	}
+
+	static async startOidcLogin() {
+		if (!Rest.csrfToken) {
+			await this.bootstrap();
+		}
+		return await Rest.post('rest/strolch/oidc/login', null);
+	}
+
+	static setSession(session) {
+		Rest.setCsrfToken(session?.csrfToken || null);
+		this.session = session?.authenticated ? session : null;
 	}
 
 	static async completeRegistration(username, challenge, password) {
@@ -59,7 +68,7 @@ export default class AuthApi {
 			await Rest.post('rest/chronivaro/v1/auth/language', {
 				language
 			});
-			localStorage.setItem('userLocale', language);
+			this.session.locale = language;
 		} catch (err) {
 			console.warn('Could not persist language to backend', err);
 		}
@@ -69,44 +78,75 @@ export default class AuthApi {
 		return await this.updateLanguage(language);
 	}
 
-	static logout() {
-		localStorage.removeItem('authToken');
-		localStorage.removeItem('roles');
-		localStorage.removeItem('userLocale');
-		localStorage.removeItem('username');
-		localStorage.removeItem('userId');
-		localStorage.removeItem('firstname');
-		localStorage.removeItem('lastname');
-		// We could call the logout endpoint too if needed
+	static async logout() {
+		if (this.isLoggedIn() && Rest.csrfToken) {
+			try {
+				const response = await Rest.post('rest/chronivaro/v1/browser-session/logout', {});
+				Rest.setCsrfToken(response?.csrfToken || null);
+			} catch (err) {
+				console.warn('Could not revoke browser session on the server', err);
+			}
+		}
+		this.clearLocalSession();
+	}
+
+	static clearLocalSession() {
+		this.session = null;
+		Rest.setCsrfToken(null);
+		this.clearLegacyCredentials();
+	}
+
+	static clearLegacyCredentials() {
+		try {
+			for (const key of ['authToken', 'roles', 'userLocale', 'username', 'userId', 'firstname', 'lastname']) {
+				localStorage.removeItem(key);
+			}
+		} catch (err) {
+			console.warn('Could not clear legacy browser credentials', err);
+		}
+		const cookiePath = new URL('.', window.location.href).pathname;
+		for (const path of new Set(['/', cookiePath])) {
+			document.cookie = `strolch.authorization=; Max-Age=0; Path=${path}; SameSite=Strict`;
+			document.cookie = `strolch.authorization.expirationDate=; Max-Age=0; Path=${path}; SameSite=Strict`;
+			document.cookie = `strolch.authorization=; Max-Age=0; Path=${path}; Domain=${window.location.hostname}; SameSite=Strict`;
+			document.cookie = `strolch.authorization.expirationDate=; Max-Age=0; Path=${path}; Domain=${window.location.hostname}; SameSite=Strict`;
+		}
 	}
 
 	static isLoggedIn() {
-		return !!localStorage.getItem('authToken');
+		return this.session?.authenticated === true;
+	}
+
+	static isOidcEnabled() {
+		return this.oidcEnabled;
+	}
+
+	static getOidcProviderId() {
+		return this.oidcProviderId;
 	}
 
 	static getRoles() {
-		const roles = localStorage.getItem('roles');
-		return roles ? JSON.parse(roles) : [];
+		return this.session?.roles || [];
 	}
 
 	static getUserLocale() {
-		return localStorage.getItem('userLocale');
+		return this.session?.locale || null;
 	}
 
 	static getUsername() {
-		return localStorage.getItem('username') || '';
+		return this.session?.username || '';
 	}
 
 	static getUserId() {
-		return localStorage.getItem('userId') || this.getUsername();
+		return this.session?.userId || this.getUsername();
 	}
 
 	static getFirstname() {
-		return localStorage.getItem('firstname') || '';
+		return this.session?.firstname || '';
 	}
 
 	static getLastname() {
-		return localStorage.getItem('lastname') || '';
+		return this.session?.lastname || '';
 	}
 
 	static getFullName() {

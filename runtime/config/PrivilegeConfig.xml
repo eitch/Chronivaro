@@ -14,6 +14,7 @@
                 <Parameter name="hashKeyLength" value="256"/>
             </Parameters>
         </EncryptionHandler>
+        <!-- Keep external identity persistence disabled until the documented backup and one-way upgrade is complete. -->
         <PersistenceHandler class="li.strolch.privilege.handler.XmlPersistenceHandler"/>
         <UserChallengeHandler class="ch.eitchnet.chronivaro.core.ChronivaroUserChallengeHandler"/>
     </Container>

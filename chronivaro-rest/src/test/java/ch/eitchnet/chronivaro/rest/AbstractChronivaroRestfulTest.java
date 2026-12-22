@@ -13,14 +13,10 @@ import li.strolch.utils.helper.FileHelper;
 import org.glassfish.grizzly.http.server.HttpServer;
 import org.glassfish.jersey.client.ClientConfig;
 import org.glassfish.jersey.grizzly2.servlet.GrizzlyWebContainerFactory;
-import org.glassfish.jersey.logging.LoggingFeature;
 import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.ServerProperties;
-import org.glassfish.jersey.server.TracingConfig;
 import org.glassfish.jersey.servlet.ServletProperties;
 import org.glassfish.jersey.test.DeploymentContext;
 import org.glassfish.jersey.test.JerseyTest;
-import org.glassfish.jersey.test.TestProperties;
 import org.glassfish.jersey.test.spi.TestContainer;
 import org.glassfish.jersey.test.spi.TestContainerException;
 import org.glassfish.jersey.test.spi.TestContainerFactory;
@@ -33,7 +29,6 @@ import java.net.URI;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Set;
-import java.util.logging.Level;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -90,8 +85,6 @@ public abstract class AbstractChronivaroRestfulTest extends JerseyTest {
 
 	@Override
 	protected ResourceConfig configure() {
-		forceEnable(TestProperties.LOG_TRAFFIC);
-		enable(TestProperties.DUMP_ENTITY);
 		return createApp();
 	}
 
@@ -101,11 +94,6 @@ public abstract class AbstractChronivaroRestfulTest extends JerseyTest {
 		resourceConfig.registerClasses(ChronivaroRestfulClasses.getRestfulClasses());
 		resourceConfig.registerClasses(ChronivaroRestfulClasses.getProviderClasses());
 
-		LoggingFeature loggingFeature = new LoggingFeature(
-				java.util.logging.Logger.getLogger(LoggingFeature.DEFAULT_LOGGER_NAME), Level.SEVERE,
-				LoggingFeature.Verbosity.PAYLOAD_ANY, null);
-		resourceConfig.register(loggingFeature);
-		resourceConfig.property(ServerProperties.TRACING, TracingConfig.ALL.name());
 		resourceConfig.property(ServletProperties.FILTER_FORWARD_ON_404, true);
 		return resourceConfig;
 	}

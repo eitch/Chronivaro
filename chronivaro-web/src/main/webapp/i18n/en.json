@@ -155,6 +155,11 @@
     "passwordMismatch": "Passwords do not match.",
     "tokenRequired": "Invitation token is required.",
     "registrationSuccess": "Registration completed successfully. You can now login.",
+    "oidcLoginButton": "Sign in with OpenID Connect",
+    "oidcLoginSuccess": "You signed in successfully with OpenID Connect.",
+    "oidcLoginDenied": "This account is not linked to the OpenID Connect provider.",
+    "oidcLoginFailed": "OpenID Connect sign-in failed. Please try again.",
+    "oidcStartFailed": "OpenID Connect sign-in could not be started.",
     "language": "Language"
   },
   "dashboard": {
@@ -878,7 +883,24 @@
     "dailyHours": "Daily Target Hours",
     "noScheduleFound": "No employment schedule assigned.",
     "noEmployeeProfile": "No employee profile linked (system user only).",
-    "noEmployeeProfileDesc": "Pure system users without a time tracking profile do not have employment or schedule records."
+    "noEmployeeProfileDesc": "Pure system users without a time tracking profile do not have employment or schedule records.",
+    "identityLinking": "OpenID Connect identities",
+    "identityLinkingDescription": "Verify a provider identity to link it to this local account. Linking or unlinking signs you out on all devices.",
+    "identityProvider": "Provider",
+    "identityPassword": "Local account password",
+    "identityPasswordRequired": "Enter your local account password to continue.",
+    "identityLinkButton": "Verify and link identity",
+    "identityStarting": "Starting provider verification...",
+    "identityLoadFailed": "Linked identities could not be loaded.",
+    "identityOperationFailed": "The identity operation failed. Check your password and try again.",
+    "identityPendingTitle": "Identity awaiting confirmation",
+    "identityPendingDescription": "Verified identity from provider:",
+    "identityConfirmButton": "Confirm link",
+    "identityCancelled": "Confirmation dismissed. The staged identity expires automatically.",
+    "identityBindingsTitle": "Linked identities",
+    "identityNone": "No provider identities are linked to this account.",
+    "identityUnlinkButton": "Unlink",
+    "identityReauthenticationRequired": "Identity changes are complete. Sign in again to continue."
   },
   "errors": {
     "unauthorized": "You must be logged in to perform this action.",

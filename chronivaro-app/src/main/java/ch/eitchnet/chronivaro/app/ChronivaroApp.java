@@ -1,6 +1,7 @@
 package ch.eitchnet.chronivaro.app;
 
 import ch.eitchnet.chronivaro.rest.ChronivaroRestfulClasses;
+import ch.eitchnet.chronivaro.rest.ChronivaroOidcRegistration;
 import li.strolch.agent.api.LoggingLoader;
 import li.strolch.agent.api.StrolchAgent;
 import li.strolch.agent.api.StrolchBootstrapper;
@@ -173,6 +174,11 @@ public class ChronivaroApp {
 		for (Class<?> clazz : ChronivaroRestfulClasses.getProviderClasses()) {
 			resourceConfig.register(clazz);
 		}
+		ChronivaroOidcRegistration.create(this.config.contextPath())
+				.ifPresent(oidcResources -> {
+					resourceConfig.register(oidcResources.loginResource());
+					resourceConfig.register(oidcResources.linkResource());
+				});
 
 		return resourceConfig;
 	}

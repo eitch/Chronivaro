@@ -2822,6 +2822,50 @@ tr.inactive-row:hover {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
+.oidc-status {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+}
+
+.oidc-status-success {
+    color: #166534;
+    background-color: #dcfce7;
+}
+
+.oidc-status-error {
+    color: #991b1b;
+    background-color: #fee2e2;
+}
+
+.oidc-link-form {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.oidc-link-form .form-group {
+    flex: 1 1 18rem;
+    margin-bottom: 0;
+}
+
+.oidc-link-pending,
+.oidc-link-binding {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.oidc-link-pending p,
+.oidc-link-binding p {
+    flex: 1 1 18rem;
+    overflow-wrap: anywhere;
+}
+
 .profile-card .card-header {
     margin-bottom: 1.25rem;
     padding-bottom: 0.75rem;
