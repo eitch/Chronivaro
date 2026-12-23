@@ -18,14 +18,18 @@ unprotected runtime XML file:
 
 | Environment variable | Purpose |
 | --- | --- |
-| `CHRONIVARO_PUBLIC_ORIGIN` | Required exact public origin, such as `https://time.example.ch`; scheme, host, and optional port only, with no path or trailing slash. It is not inferred from `Host` or forwarded headers. |
+| `CHRONIVARO_PUBLIC_ORIGIN` | Optional exact public origin. Required for OIDC and recommended behind a reverse proxy; if absent, password sessions derive the origin from the direct request scheme and authority. |
 | `CHRONIVARO_OIDC_ENABLED` | Set to `true` to register OIDC login and linking. Unset or `false` leaves both resources disabled. |
 | `CHRONIVARO_OIDC_ISSUER` | The trusted issuer URL, exactly as advertised in provider metadata. |
 | `CHRONIVARO_OIDC_CLIENT_ID` | OIDC client identifier. |
 | `CHRONIVARO_OIDC_CLIENT_SECRET` | Server-side client secret; keep it out of browser configuration and logs. |
 | `CHRONIVARO_OIDC_PROVIDER_ID` | Optional server-selected provider ID used by the linking allowlist; defaults to `corporate`. |
 | `CHRONIVARO_CONTEXT_PATH` | Optional deployed application context path when it cannot be derived automatically. For a WAR, the actual ServletContext path is used by default; for the embedded server, configure the same path with `--context-path`. |
-| `CHRONIVARO_ALLOW_INSECURE_LOOPBACK` | Optional explicit local-development switch. It permits HTTP and non-`Secure` cookies only when the configured public origin is HTTP loopback and the direct client connection is also loopback. Never set it in a deployed environment. |
+| `CHRONIVARO_ALLOW_INSECURE_LOOPBACK` | Optional local-development switch for OIDC over HTTP. It permits OIDC only when the configured origin and direct client connection are both loopback. Password sessions do not require this switch; never use the OIDC exception in deployment. |
+
+When set, `CHRONIVARO_PUBLIC_ORIGIN` must contain only scheme, host, and optional port, with no path or trailing slash.
+
+When `CHRONIVARO_PUBLIC_ORIGIN` is absent, browser password sessions can work directly over HTTP or HTTPS using the request's scheme, host, and port. This does not inspect `X-Forwarded-*` headers: set the public origin explicitly when TLS terminates at a proxy or when the public URL differs from the direct connector. HTTP transmits passwords and session cookies without transport encryption, so use it only on a trusted network and prefer HTTPS for any deployed or internet-accessible service. OIDC still requires an explicitly configured origin and HTTPS, except for the explicit loopback development allowance above.
 
 For example, the public browser origin `https://time.example.ch` and context path `/chronivaro` produce these exact
 provider callback registrations:
@@ -45,16 +49,17 @@ connector reachable only through the trusted ingress/proxy. Configure Strolch's 
 to the single, fixed proxy peer address only when that proxy overwrites `X-Forwarded-For`; the framework trusts that
 header only from the configured peer. Do not accept client-supplied forwarding headers or expose the connector directly
 when this setting is active. Preserve the browser's `Origin` header. The application compares it to the configured
-origin and never derives the public origin from proxy headers.
+origin; without one, password sessions use the direct request origin. It never uses forwarding headers to derive origin.
 
 When OIDC is enabled, provider metadata is validated during startup. Missing or invalid settings or unavailable
 discovery disable only the OIDC resources; password login remains available. The provider ID is server-allowlisted and
 defaults to `corporate`; do not accept arbitrary issuer URLs or provider identifiers from the browser.
 
-The session cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` except for the explicitly enabled loopback development
-case. Its path includes the application context path; cookie domain remains host-only unless a domain is deliberately
-configured in `RestfulStrolchComponent`. Mutating requests using cookies—including inherited Strolch endpoints—require
-the server-issued CSRF header and exact configured `Origin`. The OIDC transaction cookie is scoped to the callback and
+The session cookie is `HttpOnly` and `SameSite=Strict`; it is `Secure` when the resolved browser origin uses HTTPS and is
+not `Secure` for an HTTP origin. Its path includes the application context path; cookie domain remains host-only unless a
+domain is deliberately configured in `RestfulStrolchComponent`. Mutating requests using cookies—including inherited
+Strolch endpoints—require the server-issued CSRF header and exact resolved `Origin` (the configured origin, or the direct
+request origin when no setting is present). The OIDC transaction cookie is scoped to the callback and
 uses the framework's cross-site callback setting; the staged-link confirmation cookie is separate and HttpOnly.
 
 ## Browser API contract
@@ -63,7 +68,7 @@ All browser requests use same-origin credentials. The bootstrap endpoint returns
 pre-authentication cookie for anonymous users, or returns validated session metadata for an authenticated cookie. It
 never returns the session token. Send that CSRF token in `X-CSRF-Token` and the exact `Origin` on every cookie-backed
 mutation. The password field on the browser-session login endpoint is Base64-encoded by the current UI for wire
-compatibility; Base64 is not encryption, so use HTTPS.
+compatibility; Base64 is not encryption, so use HTTPS for deployed use.
 
 | Operation | Method and path | Result |
 | --- | --- | --- |

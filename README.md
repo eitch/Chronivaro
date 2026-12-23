@@ -181,14 +181,16 @@ chronivaro-app/target/chronivaro.tar.gz
 
 ## 🚀 Running Chronivaro
 
-For local HTTP development, explicitly configure the loopback origin before starting the application:
+For local HTTP development, start the application with:
 
 ```bash
-CHRONIVARO_PUBLIC_ORIGIN=http://localhost:8080 CHRONIVARO_ALLOW_INSECURE_LOOPBACK=true java -jar chronivaro-app/target/chronivaro.jar --port 8080 --runtime ./runtime --env dev
+java -jar chronivaro-app/target/chronivaro.jar --port 8080 --runtime ./runtime --env dev
 ```
 
-The application will be accessible at `http://localhost:8080`. The insecure loopback switch is permitted only for local
-development. Deployments must use TLS and set `CHRONIVARO_PUBLIC_ORIGIN` to the exact public HTTPS origin; see the
+The application will be accessible at `http://localhost:8080`; browser password login works without an origin setting.
+Plain HTTP does not encrypt passwords or session cookies, so use it only on a trusted local network. Deployments should
+use TLS and set `CHRONIVARO_PUBLIC_ORIGIN` to the exact public HTTPS origin. OIDC also requires an explicit origin and
+HTTPS, except for its local loopback development allowance; see the
 [OpenID Connect and browser-session guide](docs/OPENID_CONNECT.md).
 
 ### CLI Arguments & Environment Variables

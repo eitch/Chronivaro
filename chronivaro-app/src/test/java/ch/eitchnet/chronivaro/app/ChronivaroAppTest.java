@@ -517,23 +517,29 @@ public class ChronivaroAppTest {
 		String origin = "http://127.0.0.1:" + boundPort;
 		String previousOrigin = System.getProperty("chronivaro.publicOrigin");
 		String previousLoopback = System.getProperty("chronivaro.allowInsecureLoopback");
-		System.setProperty("chronivaro.publicOrigin", origin);
-		System.setProperty("chronivaro.allowInsecureLoopback", "false");
 		try {
+			System.clearProperty("chronivaro.publicOrigin");
+			System.clearProperty("chronivaro.allowInsecureLoopback");
 			HttpClient httpClient = HttpClient.newHttpClient();
 			URI bootstrapUri = URI.create(origin + "/rest/chronivaro/v1/browser-session");
-			HttpResponse<String> secureBootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
-			assertEquals(200, secureBootstrap.statusCode());
-			assertTrue(cookieSetHeader(secureBootstrap, "chronivaroBrowser").contains("Secure"));
-
-			System.setProperty("chronivaro.allowInsecureLoopback", "true");
 			HttpResponse<String> bootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
 					HttpResponse.BodyHandlers.ofString());
 			assertEquals(200, bootstrap.statusCode());
 			assertFalse(cookieSetHeader(bootstrap, "chronivaroBrowser").contains("Secure"));
+
+			System.setProperty("chronivaro.publicOrigin", "https://time.example.ch");
+			HttpResponse<String> httpsBootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, httpsBootstrap.statusCode());
+			assertTrue(cookieSetHeader(httpsBootstrap, "chronivaroBrowser").contains("Secure"));
+
+			System.clearProperty("chronivaro.publicOrigin");
+			bootstrap = httpClient.send(HttpRequest.newBuilder(bootstrapUri).GET().build(),
+					HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, bootstrap.statusCode());
 			JsonObject bootstrapJson = JsonParser.parseString(bootstrap.body()).getAsJsonObject();
 			assertFalse(bootstrapJson.get("authenticated").getAsBoolean());
+			assertFalse(bootstrapJson.get("oidcEnabled").getAsBoolean());
 			assertFalse(bootstrapJson.has("authToken"));
 			String browserCookie = cookieValue(bootstrap, "chronivaroBrowser");
 			String csrfToken = bootstrapJson.get("csrfToken").getAsString();

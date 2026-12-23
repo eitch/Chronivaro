@@ -39,8 +39,9 @@ public class BrowserSessionResource {
 
 	@GET
 	public Response bootstrap(@Context HttpServletRequest request) {
-		if (BrowserSessionSecurity.getConfiguredOrigin() == null)
-			return error(request, Response.Status.SERVICE_UNAVAILABLE, "Browser origin is not configured");
+		if (BrowserSessionSecurity.getBrowserOrigin(request) == null)
+			return error(request, Response.Status.SERVICE_UNAVAILABLE,
+					"Browser origin is invalid or could not be determined");
 
 		StrolchSessionHandler sessionHandler = sessionHandler();
 		String source = getRemoteIp(request);
@@ -71,7 +72,7 @@ public class BrowserSessionResource {
 
 		JsonObject response = certificate == null ? new JsonObject() : toSessionJson(certificate);
 		response.addProperty("authenticated", certificate != null);
-		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(csrfBinding));
+		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(request, csrfBinding));
 		String oidcProviderId = ChronivaroOidcRegistration.registeredProviderId();
 		response.addProperty("oidcEnabled", oidcProviderId != null);
 		if (oidcProviderId != null)
@@ -126,7 +127,7 @@ public class BrowserSessionResource {
 			String authToken = certificate.getAuthToken();
 			JsonObject response = toSessionJson(certificate);
 			response.addProperty("authenticated", true);
-			response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(authToken));
+			response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(request, authToken));
 			return ok(request, response, withLegacyCookieExpirations(request,
 					createCookie(request, STROLCH_AUTHORIZATION, authToken, getCookieMaxAge(certificate), true),
 					expireCookie(request, BrowserSessionSecurity.PRE_AUTH_COOKIE, true)));
@@ -151,7 +152,7 @@ public class BrowserSessionResource {
 			String authToken = refreshed.getAuthToken();
 			JsonObject response = toSessionJson(refreshed);
 			response.addProperty("authenticated", true);
-			response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(authToken));
+			response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(request, authToken));
 			return ok(request, response, withLegacyCookieExpirations(request,
 					createCookie(request, STROLCH_AUTHORIZATION, authToken, getCookieMaxAge(refreshed), true)));
 		} catch (Exception e) {
@@ -169,7 +170,7 @@ public class BrowserSessionResource {
 		String browserId = BrowserSessionSecurity.createBrowserId();
 		JsonObject response = new JsonObject();
 		response.addProperty("authenticated", false);
-		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(browserId));
+		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(request, browserId));
 		return ok(request, response, withLegacyCookieExpirations(request,
 				expireCookie(request, STROLCH_AUTHORIZATION, true),
 				createCookie(request, BrowserSessionSecurity.PRE_AUTH_COOKIE, browserId, PRE_AUTH_COOKIE_MAX_AGE, true)));
@@ -202,7 +203,7 @@ public class BrowserSessionResource {
 		String browserId = BrowserSessionSecurity.createBrowserId();
 		JsonObject response = new JsonObject();
 		response.addProperty("authenticated", false);
-		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(browserId));
+		response.addProperty(CSRF_TOKEN, BrowserSessionSecurity.createCsrfToken(request, browserId));
 		if (clearAuthorization)
 			return ok(request, response, withLegacyCookieExpirations(request,
 					expireCookie(request, STROLCH_AUTHORIZATION, true),
@@ -289,8 +290,11 @@ public class BrowserSessionResource {
 
 	private static NewCookie[] createLegacyCookieExpirations(HttpServletRequest request) {
 		RestfulStrolchComponent restful = RestfulStrolchComponent.getInstance();
+		String origin = BrowserSessionSecurity.getBrowserOrigin(request);
+		if (origin == null)
+			return new NewCookie[0];
 		String domain = restful.isDomainSet() ? restful.getDomain()
-				: URI.create(BrowserSessionSecurity.getConfiguredOrigin()).getHost();
+				: URI.create(origin).getHost();
 		String path = restful.isPathSet() ? restful.getPath() : "/";
 		if (!path.startsWith("/"))
 			path = "/" + path;

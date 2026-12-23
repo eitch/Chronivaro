@@ -2,12 +2,12 @@ package ch.eitchnet.chronivaro.rest.providers;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.core.HttpHeaders;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -36,12 +36,15 @@ public final class BrowserSessionSecurity {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
-	public static String createCsrfToken(String binding) {
+	public static String createCsrfToken(HttpServletRequest request, String binding) {
+		return createCsrfToken(binding, getBrowserOrigin(request));
+	}
+
+	private static String createCsrfToken(String binding, String origin) {
 		if (binding == null || binding.isBlank())
 			throw new IllegalArgumentException("CSRF binding must not be empty");
-		String origin = getConfiguredOrigin();
 		if (origin == null)
-			throw new IllegalStateException("The configured browser origin is invalid or missing");
+			throw new IllegalStateException("The browser origin is invalid or could not be determined");
 
 		byte[] nonce = new byte[32];
 		RANDOM.nextBytes(nonce);
@@ -50,13 +53,15 @@ public final class BrowserSessionSecurity {
 	}
 
 	public static boolean isValidCsrfRequest(ContainerRequestContext request, String binding) {
-		return binding != null && isExactOrigin(request.getHeaderString("Origin"))
-				&& isValidCsrfToken(binding, request.getHeaderString(CSRF_HEADER));
+		String origin = getBrowserOrigin(request);
+		return binding != null && isExactOrigin(request.getHeaderString("Origin"), origin)
+				&& isValidCsrfToken(binding, request.getHeaderString(CSRF_HEADER), origin);
 	}
 
 	public static boolean isValidCsrfRequest(HttpServletRequest request, String binding) {
-		return binding != null && isExactOrigin(request.getHeader("Origin"))
-				&& isValidCsrfToken(binding, request.getHeader(CSRF_HEADER));
+		String origin = getBrowserOrigin(request);
+		return binding != null && isExactOrigin(request.getHeader("Origin"), origin)
+				&& isValidCsrfToken(binding, request.getHeader(CSRF_HEADER), origin);
 	}
 
 	public static String getCookie(HttpServletRequest request, String cookieName) {
@@ -76,10 +81,8 @@ public final class BrowserSessionSecurity {
 	}
 
 	public static String getConfiguredOrigin() {
-		String configuredOrigin = System.getProperty(ORIGIN_PROPERTY);
-		if (configuredOrigin == null || configuredOrigin.isBlank())
-			configuredOrigin = System.getenv("CHRONIVARO_PUBLIC_ORIGIN");
-		if (configuredOrigin == null || configuredOrigin.isBlank())
+		String configuredOrigin = configuredOriginSetting();
+		if (configuredOrigin == null)
 			return null;
 
 		try {
@@ -90,23 +93,28 @@ public final class BrowserSessionSecurity {
 					|| uri.getRawFragment() != null || (uri.getRawPath() != null && !uri.getRawPath().isEmpty()))
 				return null;
 
-			scheme = scheme.toLowerCase();
-			if (!"http".equals(scheme) && !"https".equals(scheme))
-				return null;
-
-			host = host.toLowerCase();
-			int port = uri.getPort();
-			boolean defaultPort = ("http".equals(scheme) && port == 80)
-					|| ("https".equals(scheme) && port == 443);
-			String authority = host.contains(":") ? "[" + host + "]" : host;
-			return scheme + "://" + authority + (port < 0 || defaultPort ? "" : ":" + port);
+			return normalizeOrigin(scheme, host, uri.getPort());
 		} catch (IllegalArgumentException e) {
 			return null;
 		}
 	}
 
+	public static String getBrowserOrigin(HttpServletRequest request) {
+		if (configuredOriginSetting() != null)
+			return getConfiguredOrigin();
+		return normalizeOrigin(request.getScheme(), request.getServerName(), request.getServerPort());
+	}
+
+	private static String getBrowserOrigin(ContainerRequestContext request) {
+		if (configuredOriginSetting() != null)
+			return getConfiguredOrigin();
+		URI baseUri = request.getUriInfo().getBaseUri();
+		return normalizeOrigin(baseUri.getScheme(), baseUri.getHost(), baseUri.getPort());
+	}
+
 	public static boolean isSecureCookie(HttpServletRequest request) {
-		return !isInsecureLoopbackAllowed(request);
+		String origin = getBrowserOrigin(request);
+		return origin == null || origin.startsWith("https://");
 	}
 
 	public static boolean isInsecureLoopbackAllowed(HttpServletRequest request) {
@@ -142,13 +150,45 @@ public final class BrowserSessionSecurity {
 		}
 	}
 
-	private static boolean isExactOrigin(String origin) {
-		String configuredOrigin = getConfiguredOrigin();
-		return configuredOrigin != null && configuredOrigin.equals(origin);
+	private static String configuredOriginSetting() {
+		String configuredOrigin = System.getProperty(ORIGIN_PROPERTY);
+		if (configuredOrigin == null || configuredOrigin.isBlank())
+			configuredOrigin = System.getenv("CHRONIVARO_PUBLIC_ORIGIN");
+		if (configuredOrigin == null || configuredOrigin.isBlank())
+			return null;
+		return configuredOrigin.trim();
 	}
 
-	private static boolean isValidCsrfToken(String binding, String token) {
-		if (token == null)
+	private static String normalizeOrigin(String scheme, String host, int port) {
+		if (scheme == null || host == null || port < -1 || port > 65535)
+			return null;
+
+		scheme = scheme.toLowerCase();
+		if (!"http".equals(scheme) && !"https".equals(scheme))
+			return null;
+
+		if (host.startsWith("[") && host.endsWith("]"))
+			host = host.substring(1, host.length() - 1);
+		host = host.toLowerCase();
+		try {
+			URI uri = new URI(scheme, null, host, port, null, null, null);
+			if (uri.getHost() == null)
+				return null;
+			boolean defaultPort = ("http".equals(scheme) && port == 80)
+					|| ("https".equals(scheme) && port == 443);
+			String authority = host.contains(":") ? "[" + host + "]" : host;
+			return scheme + "://" + authority + (port < 0 || defaultPort ? "" : ":" + port);
+		} catch (URISyntaxException e) {
+			return null;
+		}
+	}
+
+	private static boolean isExactOrigin(String origin, String expectedOrigin) {
+		return expectedOrigin != null && expectedOrigin.equals(origin);
+	}
+
+	private static boolean isValidCsrfToken(String binding, String token, String origin) {
+		if (token == null || origin == null)
 			return false;
 
 		int separator = token.indexOf('.');
@@ -160,7 +200,7 @@ public final class BrowserSessionSecurity {
 		try {
 			Base64.getUrlDecoder().decode(nonce);
 			byte[] actual = Base64.getUrlDecoder().decode(signature);
-			byte[] expected = Base64.getUrlDecoder().decode(sign(binding, nonce, getConfiguredOrigin()));
+			byte[] expected = Base64.getUrlDecoder().decode(sign(binding, nonce, origin));
 			return MessageDigest.isEqual(expected, actual);
 		} catch (IllegalArgumentException e) {
 			return false;
