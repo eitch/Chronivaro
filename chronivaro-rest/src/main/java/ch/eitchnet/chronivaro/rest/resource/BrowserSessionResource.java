@@ -25,6 +25,8 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static li.strolch.rest.StrolchRestfulConstants.STROLCH_AUTHORIZATION;
@@ -283,12 +285,12 @@ public class BrowserSessionResource {
 
 	private static NewCookie[] withLegacyCookieExpirations(HttpServletRequest request, NewCookie... cookies) {
 		List<NewCookie> responseCookies = new ArrayList<>(List.of(cookies));
-		NewCookie[] legacyExpirations = createLegacyCookieExpirations(request);
+		NewCookie[] legacyExpirations = createLegacyCookieExpirations(request, cookies);
 		responseCookies.addAll(List.of(legacyExpirations));
 		return responseCookies.toArray(NewCookie[]::new);
 	}
 
-	private static NewCookie[] createLegacyCookieExpirations(HttpServletRequest request) {
+	private static NewCookie[] createLegacyCookieExpirations(HttpServletRequest request, NewCookie[] replacementCookies) {
 		RestfulStrolchComponent restful = RestfulStrolchComponent.getInstance();
 		String origin = BrowserSessionSecurity.getBrowserOrigin(request);
 		if (origin == null)
@@ -299,13 +301,34 @@ public class BrowserSessionResource {
 		if (!path.startsWith("/"))
 			path = "/" + path;
 
+		NewCookie[] legacyCookies;
 		try {
-			return new NewCookie[]{legacyExpiredCookie(request, STROLCH_AUTHORIZATION, path, domain),
+			legacyCookies = new NewCookie[]{legacyExpiredCookie(request, STROLCH_AUTHORIZATION, path, domain),
 					legacyExpiredCookie(request, li.strolch.rest.StrolchRestfulConstants.STROLCH_AUTHORIZATION_EXPIRATION_DATE,
 							path, domain)};
 		} catch (IllegalArgumentException e) {
 			return new NewCookie[0];
 		}
+		String requestHost = URI.create(origin).getHost();
+		return Arrays.stream(legacyCookies)
+				.filter(legacyCookie -> !replacesSameCookie(legacyCookie, replacementCookies, requestHost))
+				.toArray(NewCookie[]::new);
+	}
+
+	private static boolean replacesSameCookie(NewCookie legacyCookie, NewCookie[] replacementCookies, String requestHost) {
+		return Arrays.stream(replacementCookies)
+				.filter(Objects::nonNull)
+				.anyMatch(replacementCookie -> Objects.equals(legacyCookie.getName(), replacementCookie.getName())
+						&& Objects.equals(legacyCookie.getPath(), replacementCookie.getPath())
+						&& Objects.equals(effectiveCookieDomain(legacyCookie, requestHost),
+							effectiveCookieDomain(replacementCookie, requestHost)));
+	}
+
+	private static String effectiveCookieDomain(NewCookie cookie, String requestHost) {
+		String domain = cookie.getDomain();
+		if (domain == null || domain.isBlank())
+			domain = requestHost;
+		return domain.toLowerCase(Locale.ROOT).replaceFirst("^\\.+", "");
 	}
 
 	private static NewCookie legacyExpiredCookie(HttpServletRequest request, String name, String path, String domain) {
