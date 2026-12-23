@@ -11,6 +11,7 @@
 		import I18n from '../chronivaro-web/src/main/webapp/js/i18n/I18n.js';
 		import ReportsView from '../chronivaro-web/src/main/webapp/js/pages/ReportsView.js';
 		import ApprovalsView from '../chronivaro-web/src/main/webapp/js/pages/ApprovalsView.js';
+		import ApprovalsApi from '../chronivaro-web/src/main/webapp/js/api/ApprovalsApi.js';
 
 		const results = document.getElementById('results');
 		const browserFetch = window.fetch.bind(window);
@@ -34,6 +35,41 @@
 			const actual = html.split(expected).length - 1;
 			if (actual !== count) {
 				throw new Error(`${context}: expected '${expected}' ${count} times, got ${actual}`);
+			}
+		}
+
+		async function assertMissingEntitlementMessage(approvalsView, expectedMessage, context) {
+			let approvalRequests = 0;
+			const originalApproveAbsence = ApprovalsApi.approveAbsence;
+			ApprovalsApi.approveAbsence = async () => {
+				approvalRequests++;
+			};
+			try {
+				const approvalPromise = approvalsView.handleApproveAbsence({
+					id: 'missing-entitlement-fixture',
+					employeeId: 'fixture',
+					employeeName: 'Fixture Employee',
+					absenceTypeCode: 'VACATION',
+					vacationAllocation: { missingEntitlementYear: 2027 }
+				}, {});
+				const dialog = document.querySelector('.notification-dialog-overlay');
+				if (!dialog) {
+					approvalPromise.catch(() => {});
+					throw new Error(`${context}: expected a missing-entitlement error dialog`);
+				}
+
+				const displayedMessage = dialog.querySelector('.notification-dialog-body p').textContent;
+				dialog.querySelector('.notification-dialog-button').click();
+				await approvalPromise;
+				if (displayedMessage !== expectedMessage) {
+					throw new Error(`${context}: expected '${expectedMessage}', got '${displayedMessage}'`);
+				}
+				if (approvalRequests !== 0) {
+					throw new Error(`${context}: expected approval to remain blocked, got ${approvalRequests} request(s)`);
+				}
+			} finally {
+				document.querySelector('.notification-dialog-overlay')?.remove();
+				ApprovalsApi.approveAbsence = originalApproveAbsence;
 			}
 		}
 
@@ -222,14 +258,23 @@
 				assertOccurrences(approvalContainer.innerHTML, 'badge-timer', 1, `${language} approval timer source badge`);
 				assertOccurrences(approvalContainer.innerHTML, 'badge-on-call', 1, `${language} approval on-call badge`);
 				assertContains(approvalContainer.innerHTML, I18n.t('times.createdBy', { user: 'supervisor' }), `${language} approval creator attribution`);
+				const expectedMissingEntitlementMessage = language === 'de'
+					? 'Dieser Ferienantrag kann nicht genehmigt werden, da der Ferienanspruch 2027 noch nicht gutgeschrieben wurde.'
+					: 'Cannot approve this vacation request because the 2027 vacation entitlement has not been credited.';
+				await assertMissingEntitlementMessage(approvalsView, expectedMissingEntitlementMessage,
+					`${language} missing next-year entitlement translation`);
 
 				const germanBundle = I18n.bundles.get('de');
 				const englishBundle = I18n.bundles.get('en');
+				const previousGermanMissingEntitlement = germanBundle.approvals.missingNextYearEntitlement;
+				const previousEnglishMissingEntitlement = englishBundle.approvals.missingNextYearEntitlement;
 				const previousGermanNoWorkLabel = germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 				const previousEnglishNoWorkLabel = englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 				const previousGermanBreakLabel = germanBundle.reports.breakTime;
 				const previousEnglishBreakLabel = englishBundle.reports.breakTime;
 				try {
+					delete germanBundle.approvals.missingNextYearEntitlement;
+					delete englishBundle.approvals.missingNextYearEntitlement;
 					delete germanBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 					delete englishBundle.reports.dayStatuses.NO_WORK_REQUIRED;
 					delete germanBundle.reports.breakTime;
@@ -258,7 +303,11 @@
 						`${language} approval detail weekend with missing key`);
 					assertOccurrences(staleApprovalContainer.innerHTML, expectedBreakLabel, 2,
 						`${language} approval detail break-time missing-key fallback`);
+					await assertMissingEntitlementMessage(approvalsView, expectedMissingEntitlementMessage,
+						`${language} missing next-year entitlement default`);
 				} finally {
+					germanBundle.approvals.missingNextYearEntitlement = previousGermanMissingEntitlement;
+					englishBundle.approvals.missingNextYearEntitlement = previousEnglishMissingEntitlement;
 					germanBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousGermanNoWorkLabel;
 					englishBundle.reports.dayStatuses.NO_WORK_REQUIRED = previousEnglishNoWorkLabel;
 					germanBundle.reports.breakTime = previousGermanBreakLabel;
@@ -267,7 +316,7 @@
 			}
 
 			results.dataset.status = 'passed';
-			results.textContent = 'PASS: translated statuses, break labels and missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
+			results.textContent = 'PASS: translated statuses, break labels, approval entitlement warnings and missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
 		} catch (error) {
 			results.dataset.status = 'failed';
 			results.textContent = `FAIL: ${error.stack || error.message}`;
