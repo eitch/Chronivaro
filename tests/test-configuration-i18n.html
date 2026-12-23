@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<link rel="stylesheet" href="../chronivaro-web/src/main/webapp/assets/css/style.css">
+	<title>Configuration translation regression test</title>
+</head>
+<body>
+	<pre id="results" data-status="running">Running configuration translation regression test...</pre>
+	<script type="module">
+		import I18n from '../chronivaro-web/src/main/webapp/js/i18n/I18n.js';
+		import ConfigurationApi from '../chronivaro-web/src/main/webapp/js/api/ConfigurationApi.js';
+		import ConfigurationView from '../chronivaro-web/src/main/webapp/js/pages/ConfigurationView.js';
+
+		const results = document.getElementById('results');
+		const browserFetch = window.fetch.bind(window);
+		window.fetch = async (input, options) => {
+			const requestUrl = new URL(input, window.location.href);
+			const bundleMatch = requestUrl.pathname.match(/\/i18n\/(de|en)\.json$/);
+			if (!bundleMatch || !requestUrl.pathname.startsWith('/tests/')) {
+				return browserFetch(input, options);
+			}
+
+			return browserFetch(`/chronivaro-web/src/main/webapp/i18n/${bundleMatch[1]}.json`, options);
+		};
+
+		const entitlementKeys = [
+			'annualEntitlements',
+			'annualEntitlementsHint',
+			'createAnnualEntitlements',
+			'creatingAnnualEntitlements',
+			'annualEntitlementsCreated',
+			'annualEntitlementsCreateError'
+		];
+		const translations = {
+			de: {
+				annualEntitlements: 'Jahresferienansprüche',
+				annualEntitlementsHint: 'Erstellt die Ferienansprüche für das nächste Jahr im Voraus. Bestehende Einträge bleiben unverändert.',
+				createAnnualEntitlements: 'Ferienansprüche für nächstes Jahr erstellen',
+				creatingAnnualEntitlements: 'Ansprüche werden erstellt...',
+				annualEntitlementsCreated: 'Ferienansprüche 2027 bereit: 3 Einträge erstellt; bestehende Einträge unverändert.',
+				annualEntitlementsCreateError: 'Fehler beim Erstellen der Jahresferienansprüche.'
+			},
+			en: {
+				annualEntitlements: 'Annual Vacation Entitlements',
+				annualEntitlementsHint: "Create next year's vacation entitlement entries early. Existing entries are left unchanged.",
+				createAnnualEntitlements: "Create Next Year's Entitlements",
+				creatingAnnualEntitlements: 'Creating Entitlements...',
+				annualEntitlementsCreated: 'Entitlements for 2027 are ready: 3 employee entries created; existing entries unchanged.',
+				annualEntitlementsCreateError: 'Failed to create annual vacation entitlements.'
+			}
+		};
+
+		function assertEqual(actual, expected, context) {
+			if (actual !== expected) {
+				throw new Error(`${context}: expected '${expected}', got '${actual}'`);
+			}
+		}
+
+		function assertNotContains(actual, unexpected, context) {
+			if (actual.includes(unexpected)) {
+				throw new Error(`${context}: expected '${actual}' not to contain '${unexpected}'`);
+			}
+		}
+
+		function expectedTranslation(language, key, useFallback) {
+			return useFallback ? `configuration.${key}` : translations[language][key];
+		}
+
+		async function assertOperation(view, language, useFallback, fails) {
+			const originalCreateEntitlements = ConfigurationApi.createAnnualVacationEntitlements;
+			const originalConsoleError = console.error;
+			let settleOperation;
+			let operationSettled = false;
+			let operation;
+			ConfigurationApi.createAnnualVacationEntitlements = () => new Promise((resolve, reject) => {
+				settleOperation = {resolve, reject};
+			});
+			console.error = () => {};
+			try {
+				operation = view.handleCreateEntitlements();
+				assertEqual(view.createEntitlementsBtn.disabled, true, `${language} ${useFallback ? 'fallback' : 'bundle'} loading disabled state`);
+				assertEqual(view.createEntitlementsBtn.textContent,
+					expectedTranslation(language, 'creatingAnnualEntitlements', useFallback),
+					`${language} ${useFallback ? 'fallback' : 'bundle'} loading label`);
+
+				if (fails) {
+					settleOperation.reject(new Error('fixture failure'));
+				} else {
+					settleOperation.resolve({targetYear: 2027, createdEntriesCount: 3});
+				}
+				operationSettled = true;
+				await operation;
+
+				assertEqual(view.createEntitlementsBtn.disabled, false,
+					`${language} ${useFallback ? 'fallback' : 'bundle'} ${fails ? 'error' : 'success'} button reset`);
+				assertEqual(view.createEntitlementsBtn.textContent,
+					expectedTranslation(language, 'createAnnualEntitlements', useFallback),
+					`${language} ${useFallback ? 'fallback' : 'bundle'} ${fails ? 'error' : 'success'} button label reset`);
+
+				const dialog = document.querySelector('.notification-dialog-overlay');
+				if (!dialog) {
+					throw new Error(`${language} ${useFallback ? 'fallback' : 'bundle'} ${fails ? 'error' : 'success'} expected a notification dialog`);
+				}
+				const expectedMessage = fails
+					? `${expectedTranslation(language, 'annualEntitlementsCreateError', useFallback)} fixture failure`
+					: expectedTranslation(language, 'annualEntitlementsCreated', useFallback);
+				assertEqual(dialog.querySelector('.notification-dialog-body p').textContent, expectedMessage,
+					`${language} ${useFallback ? 'fallback' : 'bundle'} ${fails ? 'error' : 'success'} message`);
+				dialog.querySelector('.notification-dialog-button').click();
+			} finally {
+				if (!operationSettled && settleOperation) {
+					settleOperation.resolve({targetYear: 2027, createdEntriesCount: 3});
+					await operation?.catch(() => {});
+				}
+				document.querySelector('.notification-dialog-overlay')?.remove();
+				ConfigurationApi.createAnnualVacationEntitlements = originalCreateEntitlements;
+				console.error = originalConsoleError;
+			}
+		}
+
+		async function runLanguage(language, useFallback) {
+			await I18n.setLanguage(language, false);
+			const view = new ConfigurationView(null);
+			const container = await view.render();
+			document.body.appendChild(container);
+			try {
+				const button = container.querySelector('#create-annual-entitlements-btn');
+				const group = button.closest('.form-group');
+				assertEqual(group.querySelector('h4').textContent,
+					expectedTranslation(language, 'annualEntitlements', useFallback),
+					`${language} ${useFallback ? 'fallback' : 'bundle'} heading`);
+				assertEqual(group.querySelector('.form-hint').textContent,
+					expectedTranslation(language, 'annualEntitlementsHint', useFallback),
+					`${language} ${useFallback ? 'fallback' : 'bundle'} hint`);
+				assertEqual(button.textContent.trim(),
+					expectedTranslation(language, 'createAnnualEntitlements', useFallback),
+					`${language} ${useFallback ? 'fallback' : 'bundle'} create button`);
+				if (!useFallback) {
+					for (const key of entitlementKeys) {
+						assertNotContains(container.textContent, key, `${language} raw key check`);
+					}
+				}
+
+				await assertOperation(view, language, useFallback, false);
+				await assertOperation(view, language, useFallback, true);
+			} finally {
+				container.remove();
+			}
+		}
+
+		try {
+			const originalGetConfiguration = ConfigurationApi.getConfiguration;
+			ConfigurationApi.getConfiguration = async () => ({version: 1, updatedBy: 'fixture'});
+			try {
+				I18n.setDefaultLanguage('de');
+				await I18n.setLanguage('de', false);
+				await I18n.setLanguage('en', false);
+				for (const language of ['de', 'en']) {
+					for (const key of entitlementKeys) {
+						if (typeof I18n.bundles.get(language)?.configuration?.[key] !== 'string') {
+							throw new Error(`The ${language} bundle is missing configuration.${key}`);
+						}
+					}
+					await runLanguage(language, false);
+				}
+
+				const savedKeys = new Map();
+				for (const language of ['de', 'en']) {
+					const configuration = I18n.bundles.get(language).configuration;
+					savedKeys.set(language, Object.fromEntries(entitlementKeys.map(key => [key, configuration[key]])));
+					for (const key of entitlementKeys) {
+						delete configuration[key];
+					}
+				}
+				try {
+					for (const language of ['de', 'en']) {
+						await runLanguage(language, true);
+					}
+				} finally {
+					for (const language of ['de', 'en']) {
+						Object.assign(I18n.bundles.get(language).configuration, savedKeys.get(language));
+					}
+				}
+			} finally {
+				ConfigurationApi.getConfiguration = originalGetConfiguration;
+			}
+
+			results.dataset.status = 'passed';
+			results.textContent = 'PASS: configuration entitlement labels and operation messages use both language bundles and the i18n missing-key fallback; success, error, loading, interpolation, and button reset verified.';
+		} catch (error) {
+			results.dataset.status = 'failed';
+			results.textContent = `FAIL: ${error.stack || error.message}`;
+		}
+	</script>
+</body>
+</html>

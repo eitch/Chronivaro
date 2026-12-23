@@ -303,8 +303,8 @@
 						`${language} approval detail weekend with missing key`);
 					assertOccurrences(staleApprovalContainer.innerHTML, expectedBreakLabel, 2,
 						`${language} approval detail break-time missing-key fallback`);
-					await assertMissingEntitlementMessage(approvalsView, expectedMissingEntitlementMessage,
-						`${language} missing next-year entitlement default`);
+					await assertMissingEntitlementMessage(approvalsView, 'approvals.missingNextYearEntitlement',
+						`${language} missing next-year entitlement key fallback`);
 				} finally {
 					germanBundle.approvals.missingNextYearEntitlement = previousGermanMissingEntitlement;
 					englishBundle.approvals.missingNextYearEntitlement = previousEnglishMissingEntitlement;
@@ -316,7 +316,7 @@
 			}
 
 			results.dataset.status = 'passed';
-			results.textContent = 'PASS: translated statuses, break labels, approval entitlement warnings and missing-key fallbacks, weekdays, work-entry cards, and responsive styles in both report views and languages.';
+			results.textContent = 'PASS: translated statuses, break labels, approval entitlement warnings and missing-key behavior, weekdays, work-entry cards, and responsive styles in both report views and languages.';
 		} catch (error) {
 			results.dataset.status = 'failed';
 			results.textContent = `FAIL: ${error.stack || error.message}`;

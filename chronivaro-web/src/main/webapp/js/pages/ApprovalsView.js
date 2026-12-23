@@ -509,12 +509,9 @@ export default class ApprovalsView {
 		const typeDisplayName = absence.absenceTypeName || absence.absenceTypeCode;
 		const allocation = absence.vacationAllocation;
 		if (allocation?.missingEntitlementYear) {
-			const defaultMessage = I18n.currentLanguage === 'de'
-				? 'Dieser Ferienantrag kann nicht genehmigt werden, da der Ferienanspruch {year} noch nicht gutgeschrieben wurde.'
-				: 'Cannot approve this vacation request because the {year} vacation entitlement has not been credited.';
 			await NotificationDialog.error(I18n.t('approvals.missingNextYearEntitlement', {
 				year: allocation.missingEntitlementYear
-			}, defaultMessage));
+			}));
 			return;
 		}
 		if (allocation?.insufficientMinutes > 0) {
